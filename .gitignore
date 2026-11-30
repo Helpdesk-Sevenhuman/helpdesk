@@ -1,0 +1,8 @@
+/config/local.php
+/SRS_Helpdesk.docx
+/vendor/
+/var/*
+!/var/.htaccess
+/uploads/*
+!/uploads/.htaccess
+/tests/__pycache__/

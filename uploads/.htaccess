@@ -1,0 +1,5 @@
+Require all denied
+Options -ExecCGI -Indexes
+<IfModule php_module>
+    php_flag engine off
+</IfModule>

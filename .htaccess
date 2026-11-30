@@ -1,0 +1,9 @@
+Options -Indexes
+<FilesMatch "^(composer\.(json|lock)|README\.md|SRS_Helpdesk\.docx)$">
+    Require all denied
+</FilesMatch>
+<IfModule php_module>
+    php_flag display_errors Off
+    php_value upload_max_filesize 5M
+    php_value post_max_size 16M
+</IfModule>

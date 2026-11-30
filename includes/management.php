@@ -1,0 +1,231 @@
+<?php
+declare(strict_types=1);
+
+function adminPost(string $page, array $actor): never
+{
+    $id=number(posted('id'));
+    $action=posted('action');
+    if ($page==='users') {
+        if ($action==='active') {
+            validate($id!==(int)$actor['id'] ? [] : ['account'=>'Bạn không thể khóa tài khoản của mình.']);
+            sql('UPDATE users SET is_active=?,reset_token=NULL,reset_expires=NULL WHERE id=?',[(int)(posted('active')==='1'),$id]);
+        } elseif ($action==='save') {
+            [$name,$email,$password]=accountFields(!$id);
+            $role=posted('role');
+            validate(isset(ROLES[$role]) && ($id || in_array($role,['agent','lead'],true)) ? [] : ['role'=>'Vai trò không hợp lệ.']);
+            validate($id!==(int)$actor['id'] || $role==='admin' ? [] : ['role'=>'Bạn không thể đổi vai trò của mình.']);
+            if ($id && !sql('SELECT id FROM users WHERE id=?',[$id])->fetchColumn()) {
+                fail(404,'Không tìm thấy tài khoản.');
+            }
+            saveAccount($name,$email,$password,$role,$id);
+        } else {
+            fail(400,'Thao tác không hợp lệ.');
+        }
+    } elseif ($page==='categories') {
+        if ($action==='active') {
+            sql('UPDATE categories SET is_active=? WHERE id=?',[(int)(posted('active')==='1'),$id]);
+        } elseif ($action==='save') {
+            $name=posted('name');
+            validate($name!=='' && mb_strlen($name)<=100 ? [] : ['name'=>'Nhập tên từ 1 đến 100 ký tự.']);
+            try {
+                $id ? sql('UPDATE categories SET name=? WHERE id=?',[$name,$id]) : sql('INSERT INTO categories (name) VALUES (?)',[$name]);
+            } catch (PDOException $error) {
+                if ((int)($error->errorInfo[1]??0)===1062) {
+                    validate(['name'=>'Danh mục đã tồn tại.']);
+                }
+                throw $error;
+            }
+        } else {
+            fail(400,'Thao tác không hợp lệ.');
+        }
+    } else {
+        $response=number(posted('response_hours'));
+        $resolve=number(posted('resolve_hours'));
+        validate($response>0 && $resolve>$response && $resolve<=2147483647 &&
+            (new DateTimeImmutable())->modify('+' . $resolve . ' hours')->format('Y') <= 9999 && priorityFor($id) ? [] :
+            ['sla'=>'Giờ phản hồi phải dương và giờ giải quyết phải lớn hơn giờ phản hồi.']);
+        sql('UPDATE priorities SET response_hours=?,resolve_hours=? WHERE id=?',[$response,$resolve,$id]);
+    }
+    flash('Đã lưu thay đổi.');
+    go($page);
+}
+
+function likeLiteral(string $value): string
+{
+    return '%' . str_replace(['!','%','_'],['!!','!%','!_'],$value) . '%';
+}
+
+function filterTickets(string $page, array $actor): array
+{
+    [$visibility,$values]=visibleTickets($actor);
+    $where=[$visibility];
+    $filters=[];
+    foreach (['q','status','priority','category','assignee','from','to','sla','queue'] as $key) {
+        $value=input($key,$_GET);
+        if ($value!=='') {
+            $filters[$key]=$value;
+        }
+    }
+    if ($page==='queue') {
+        $filters['queue']=($filters['queue']??'')==='unassigned' ? 'unassigned' : 'mine';
+        if ($filters['queue']==='unassigned') {
+            $where[]='t.assignee_id IS NULL';
+        } else {
+            $where[]='t.assignee_id=?';
+            $values[]=(int)$actor['id'];
+        }
+        $counter=sql("SELECT COALESCE(SUM(assignee_id=?),0) AS mine,COALESCE(SUM(assignee_id IS NULL),0) AS unassigned FROM tickets",[(int)$actor['id']])->fetch();
+    }
+    if (isset($filters['q'])) {
+        $search=likeLiteral(mb_substr($filters['q'],0,150));
+        $where[]="(t.code LIKE ? ESCAPE '!' OR t.title LIKE ? ESCAPE '!' OR t.description LIKE ? ESCAPE '!')";
+        array_push($values,$search,$search,$search);
+    }
+    if (isset(STATUSES[$filters['status']??''])) {
+        $where[]='t.status=?';
+        $values[]=$filters['status'];
+    }
+    foreach (['priority'=>'priority_id','category'=>'category_id','assignee'=>'assignee_id'] as $key=>$column) {
+        $selected=number($filters[$key]??'');
+        if ($selected) {
+            $where[]='t.' . $column . '=?';
+            $values[]=$selected;
+        } elseif ($key==='assignee' && ($filters[$key]??'')==='none') {
+            $where[]='t.assignee_id IS NULL';
+        }
+    }
+    if ($from=dateFilter($filters['from']??'')) {
+        $where[]='t.created_at>=?';
+        $values[]=$from;
+    }
+    if ($to=dateFilter($filters['to']??'')) {
+        $where[]='t.created_at<DATE_ADD(?,INTERVAL 1 DAY)';
+        $values[]=$to;
+    }
+    if (($filters['sla']??'')==='overdue') {
+        $where[]=OVERDUE;
+    }
+    $condition=implode(' AND ',$where);
+    $size=$actor['role']==='customer' ? 10 : 20;
+    $total=(int)sql('SELECT COUNT(*) FROM tickets t WHERE ' . $condition,$values)->fetchColumn();
+    $pages=max(1,(int)ceil($total/$size));
+    $current=min($pages,max(1,number(input('p',$_GET))));
+    $sort=$page==='queue'
+        ? "CASE WHEN t.status IN ('resolved','closed') THEN 1 ELSE 0 END,IF(t.first_response_at IS NULL,LEAST(t.sla_response_due,t.sla_resolve_due),t.sla_resolve_due),t.id"
+        : 't.updated_at DESC,t.id DESC';
+    $records=sql('SELECT t.*,c.name AS category,p.name AS priority,u.full_name AS assignee FROM tickets t
+        JOIN categories c ON c.id=t.category_id JOIN priorities p ON p.id=t.priority_id
+        LEFT JOIN users u ON u.id=t.assignee_id WHERE ' . $condition . ' ORDER BY ' . $sort . ' LIMIT ? OFFSET ?',
+        array_merge($values,[$size,($current-1)*$size]))->fetchAll();
+    return ['records'=>$records,'filters'=>$filters,'total'=>$total,'pages'=>$pages,'current'=>$current,'counter'=>$counter??[]];
+}
+
+function ticketDetail(int $id, array $actor): array
+{
+    $t=ticket($id,$actor);
+    $comments=sql('SELECT c.*,u.full_name FROM ticket_comments c JOIN users u ON u.id=c.user_id WHERE c.ticket_id=?' .
+        ($actor['role']==='customer' ? ' AND c.is_internal=0' : '') . ' ORDER BY c.created_at,c.id',[$id])->fetchAll();
+    $files=sql('SELECT a.id,a.original_name,a.comment_id,a.size FROM ticket_attachments a LEFT JOIN ticket_comments c ON c.id=a.comment_id WHERE a.ticket_id=?' .
+        ($actor['role']==='customer' ? ' AND COALESCE(c.is_internal,0)=0' : '') . ' ORDER BY a.id',[$id])->fetchAll();
+    $byComment=[];
+    foreach ($files as $file) {
+        $byComment[(int)$file['comment_id']][]=$file;
+    }
+    $history=sql("SELECT h.*,u.full_name,old_user.full_name AS old_agent,new_user.full_name AS new_agent
+        FROM ticket_history h LEFT JOIN users u ON u.id=h.user_id
+        LEFT JOIN users old_user ON h.field='assignee' AND old_user.id=CAST(h.old_value AS UNSIGNED)
+        LEFT JOIN users new_user ON h.field='assignee' AND new_user.id=CAST(h.new_value AS UNSIGNED)
+        WHERE h.ticket_id=? ORDER BY h.created_at DESC,h.id DESC",[$id])->fetchAll();
+    $rating=sql('SELECT stars,comment FROM ratings WHERE ticket_id=?',[$id])->fetch() ?: null;
+    $timeline=[];
+    foreach ($comments as $comment) {
+        $timeline[]=$comment+['kind'=>'comment'];
+    }
+    foreach ($history as $entry) {
+        $timeline[]=$entry+['kind'=>'history'];
+    }
+    usort($timeline,fn($a,$b)=>[$a['created_at'],$a['kind']==='history'?0:1,$a['id']]<=>[$b['created_at'],$b['kind']==='history'?0:1,$b['id']]);
+    return compact('t','comments','byComment','history','rating','timeline');
+}
+
+function notifySla(array $actor): void
+{
+    if (!in_array($actor['role'],['agent','lead','admin'],true)) {
+        return;
+    }
+    [$visible,$values]=visibleTickets($actor);
+    if ($actor['role']==='agent') {
+        $visible='t.assignee_id=?';
+    }
+    foreach ([['response','phản hồi',RESPONSE_OPEN],['resolve','giải quyết',RESOLUTION_OPEN]] as [$type,$label,$open]) {
+        $due='t.sla_' . $type . '_due';
+        sql("INSERT INTO notifications (user_id,ticket_id,message,sla_key)
+            SELECT ?,t.id,CONCAT(t.code, ' sắp hết hạn ', ?),CONCAT(?, ':', t.id, ':', ?, ':', UNIX_TIMESTAMP($due))
+            FROM tickets t WHERE $visible AND $open AND $due>=NOW()
+            AND TIMESTAMPDIFF(SECOND,NOW(),$due)*4<TIMESTAMPDIFF(SECOND,t.created_at,$due)
+            ON DUPLICATE KEY UPDATE sla_key=VALUES(sla_key)",array_merge([(int)$actor['id'],$label,(int)$actor['id'],$type],$values));
+    }
+}
+
+function openNotification(int $id, array $actor): never
+{
+    $notice=sql('SELECT ticket_id FROM notifications WHERE id=? AND user_id=?',[$id,(int)$actor['id']])->fetch();
+    if (!$notice) {
+        fail(404,'Không tìm thấy thông báo.');
+    }
+    $ticketId=(int)$notice['ticket_id'];
+    ticket($ticketId,$actor);
+    sql('UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?',[$id,(int)$actor['id']]);
+    go('ticket',['id'=>$ticketId]);
+}
+
+function dashboard(array $actor): array
+{
+    $range=input('days',$_GET)==='7' ? 7 : 30;
+    $days=$range-1;
+    $where='t.created_at>=DATE_SUB(CURDATE(),INTERVAL ? DAY)';
+    $params=[$days];
+    if ($actor['role']==='agent') {
+        $where.=' AND t.assignee_id=?';
+        $params[]=(int)$actor['id'];
+    }
+    $stats=sql("SELECT
+        COUNT(CASE WHEN t.status NOT IN ('resolved','closed') THEN 1 END) AS opened,
+        COUNT(CASE WHEN t.status='new' THEN 1 END) AS fresh,
+        COUNT(CASE WHEN " . OVERDUE . " THEN 1 END) AS overdue,
+        COUNT(CASE WHEN t.resolved_at>=CURDATE() THEN 1 END) AS today,
+        ROUND(AVG(r.stars),2) AS satisfaction
+        FROM tickets t LEFT JOIN ratings r ON r.ticket_id=t.id WHERE " . $where,$params)->fetch();
+    $statuses=sql('SELECT t.status,COUNT(*) FROM tickets t WHERE ' . $where . ' GROUP BY t.status',$params)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $categories=sql('SELECT c.name,COUNT(*) FROM tickets t JOIN categories c ON c.id=t.category_id WHERE ' . $where . ' GROUP BY c.id,c.name ORDER BY c.id',$params)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $recent=sql('SELECT t.id,t.code,t.title,t.status,t.updated_at FROM tickets t WHERE ' . $where . ' ORDER BY t.updated_at DESC,t.id DESC LIMIT 5',$params)->fetchAll();
+    return compact('range','stats','statuses','categories','recent');
+}
+
+function report(): array
+{
+    return sql("SELECT u.full_name, COUNT(t.id) AS assigned, COUNT(t.resolved_at) AS resolved,
+        ROUND(AVG(TIMESTAMPDIFF(SECOND,t.created_at,t.resolved_at))/3600,2) AS hours,
+        ROUND(100*SUM(CASE WHEN t.resolved_at IS NOT NULL AND t.resolved_at<=t.sla_resolve_due AND t.first_response_at<=t.sla_response_due THEN 1 ELSE 0 END)/NULLIF(COUNT(t.resolved_at),0),1) AS sla,
+        ROUND(AVG(r.stars),2) AS satisfaction
+        FROM users u LEFT JOIN tickets t ON t.assignee_id=u.id LEFT JOIN ratings r ON r.ticket_id=t.id
+        WHERE u.role='agent' GROUP BY u.id,u.full_name ORDER BY u.full_name,u.id")->fetchAll();
+}
+
+function reportCsv(): never
+{
+    $rows=report();
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="hieu-suat-agent.csv"');
+    $stream=fopen('php://output','wb');
+    fwrite($stream,"\xEF\xBB\xBF");
+    fputcsv($stream,['Nhân viên','Được giao','Đã giải quyết','Giờ xử lý trung bình','Tỷ lệ đạt SLA (%)','Điểm hài lòng'],',','"','');
+    foreach ($rows as $row) {
+        if (preg_match('/^[\s]*[=+@-]|^[\t\r\n]/u',$row['full_name'])) {
+            $row['full_name']="'".$row['full_name'];
+        }
+        fputcsv($stream,array_values($row),',','"','');
+    }
+    fclose($stream);
+    exit;
+}
