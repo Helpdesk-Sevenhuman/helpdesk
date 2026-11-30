@@ -3,6 +3,41 @@ const chartColors = [1, 2, 3, 4, 5].map(index => glassStyle.getPropertyValue(`--
 const chartText = glassStyle.getPropertyValue('--muted').trim();
 const chartGrid = glassStyle.getPropertyValue('--line').trim();
 
+const googleForm = document.querySelector('[data-google-signin]');
+if (googleForm) {
+  const host = googleForm.querySelector('.google-button');
+  const unavailable = googleForm.querySelector('.google-unavailable');
+  const sdk = document.createElement('script');
+  sdk.src = 'https://accounts.google.com/gsi/client?hl=vi';
+  sdk.addEventListener('error', () => { unavailable.hidden = false; });
+  sdk.addEventListener('load', () => {
+    const identity = window.google?.accounts?.id;
+    if (!identity) {
+      unavailable.hidden = false;
+      return;
+    }
+    identity.initialize({
+      client_id: googleForm.dataset.clientId,
+      nonce: googleForm.dataset.nonce,
+      callback: ({ credential }) => {
+        googleForm.elements.credential.value = credential;
+        googleForm.submit();
+      }
+    });
+    let width = 0;
+    const render = () => {
+      const available = Math.min(400, Math.floor(googleForm.clientWidth));
+      if (available === 0 || width === available) return;
+      width = available;
+      host.replaceChildren();
+      identity.renderButton(host, { theme: 'outline', size: 'large', shape: 'rectangular', text: 'signin_with', locale: 'vi', width: String(width) });
+    };
+    render();
+    new ResizeObserver(render).observe(googleForm);
+  });
+  document.head.append(sdk);
+}
+
 const sidebarToggle = document.querySelector('.glass-sidebar-toggle');
 if (sidebarToggle) {
   const frame = sidebarToggle.closest('.glass-frame');

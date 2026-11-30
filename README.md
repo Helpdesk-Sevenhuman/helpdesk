@@ -112,6 +112,22 @@ return [
 
 Nếu đã có `config/local.php`, ghép phần `smtp` vào mảng cấu hình hiện tại. Luồng giải quyết vẫn lưu nếu SMTP thất bại. Lỗi được ghi vào `var/helpdesk.log`. Trong bản demo, liên kết đặt lại mật khẩu xuất hiện sau khi yêu cầu và chỉ dùng một lần trong 30 phút. Tắt chế độ demo và thiết lập kênh gửi liên kết trước khi sử dụng ngoài môi trường cục bộ.
 
+## Đăng nhập bằng Google
+
+1. Mở [Google Auth Platform](https://console.cloud.google.com/auth/clients), chọn dự án và cấu hình **Branding** và **Audience**. Nếu ứng dụng dùng đối tượng bên ngoài và đang ở chế độ **Testing**, thêm các tài khoản thử tại **Audience → Test users** nếu Google yêu cầu.
+2. Vào **Clients → Create client** và chọn **Web application**. Trong **Authorized JavaScript origins**, thêm `http://localhost` và `http://localhost:3000`. Origin chỉ gồm giao thức, máy chủ và cổng. Luồng bật cửa sổ đăng nhập này chỉ cần **Client ID**.
+3. Thêm các mục sau vào mảng trả về của `config/local.php`, cùng các thiết lập cơ sở dữ liệu đang dùng.
+
+   ```php
+   'google_client_id' => 'YOUR_CLIENT_ID.apps.googleusercontent.com',
+   'google_allowed_emails' => ['tenban@gmail.com', 'thanhvien@congty.example'],
+   ```
+
+4. Tạo hoặc kiểm tra tài khoản Helpdesk tương ứng. Email trong Helpdesk phải khớp với email Gmail hoặc Google Workspace được cho phép, và tài khoản Helpdesk phải đang hoạt động. Quyền được lấy từ tài khoản Helpdesk hiện có.
+5. Mở [trang đăng nhập trên localhost](http://localhost:3000/helpdesk/index.php?page=login) bằng Chrome hoặc trình duyệt thông thường. Chọn **Đăng nhập bằng Google** rồi chọn đúng tài khoản.
+
+Nút xuất hiện khi Client ID và danh sách email đã được cấu hình. Trong `php.ini` của Apache, bật `extension=openssl` và `allow_url_fopen` để PHP tải chứng chỉ ký từ `www.googleapis.com` qua HTTPS. Nếu PHP báo lỗi xác minh chứng chỉ TLS, kiểm tra `openssl.cafile` trỏ đến CA bundle của XAMPP. Khởi động lại Apache sau khi đổi `php.ini`. Xem thêm [hướng dẫn cấu hình Google Identity Services](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+
 ## Cập nhật mã nguồn
 
 Nếu đã tải bằng Git, mở PowerShell và chạy các lệnh sau. Nếu tải bằng ZIP, dùng nút tải ZIP để lấy bản mới.

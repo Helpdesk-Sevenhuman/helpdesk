@@ -1,5 +1,12 @@
 </main>
-<footer class="site-footer"><div class="shell">Helpdesk · Trung tâm hỗ trợ</div></footer>
+<footer class="site-footer">
+  <div class="shell">
+    <span>Helpdesk · Trung tâm hỗ trợ</span>
+    <?php if ($splitAuth): ?>
+      <a href="https://unsplash.com/photos/antelope-canyon-arizona-skEJRVJT7Dk">Ảnh Antelope Canyon của Meriç Dağlı</a>
+    <?php endif; ?>
+  </div>
+</footer>
 <?php if ($glassUi): ?>
   </div>
 </div>

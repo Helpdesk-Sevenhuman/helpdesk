@@ -1,5 +1,7 @@
 <?php
 $glassUi = $actor !== null;
+$splitAuth = !$glassUi && in_array($page,['login','register','forgot','reset'],true)
+    && (http_response_code()<400 || http_response_code()===422);
 $navigation = $actor ? navigation($actor['role']) : [];
 $adminLinks = array_intersect_key($navigation, array_flip(['admin','users','categories','sla']));
 $workspaceLinks = array_diff_key($navigation,$adminLinks);
@@ -17,7 +19,7 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
   <link rel="stylesheet" href="<?= h(basePath()) ?>/assets/app.css">
   <link rel="stylesheet" href="<?= h(basePath()) ?>/assets/glass.css">
 </head>
-<body class="glass-ui<?= $glassUi ? '' : ' glass-auth' ?>">
+<body class="glass-ui<?= $glassUi ? '' : ' glass-auth' ?><?= $splitAuth ? ' auth-split' : '' ?>">
 <div class="glass-orbit" aria-hidden="true"></div>
 <a class="skip" href="#main-content">Bỏ qua đến nội dung</a>
 <?php if ($glassUi): ?>
@@ -45,6 +47,7 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
   </aside>
   <div class="glass-workspace">
 <?php endif; ?>
+<?php if (!$splitAuth): ?>
 <header class="topbar">
   <div class="shell topbar-inner">
     <?php if ($glassUi): ?>
@@ -81,13 +84,9 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
         </div>
       </details>
     </div>
-    <?php else: ?>
-    <nav class="main-nav auth-nav" aria-label="Tài khoản">
-      <a href="<?= h(url('login')) ?>"<?= $page==='login' ? ' aria-current="page"' : '' ?>>Đăng nhập</a>
-      <a href="<?= h(url('register')) ?>"<?= $page==='register' ? ' aria-current="page"' : '' ?>>Đăng ký</a>
-    </nav>
     <?php endif; ?>
   </div>
 </header>
+<?php endif; ?>
 <main id="main-content" class="shell page<?= $actor ? '' : ' guest' ?>">
   <?php if (isset($_SESSION['flash'])): ?><div class="notice" role="status"><?= h($_SESSION['flash']) ?></div><?php unset($_SESSION['flash']); endif; ?>

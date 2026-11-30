@@ -70,15 +70,16 @@ function authPost(string $page, array &$view): void
         go('login');
     }
     if ($page === 'login') {
+        if (posted('action') === 'google') {
+            googleLogin();
+        }
         $account = sql('SELECT id,password_hash,role,is_active FROM users WHERE email=?', [mb_strtolower(posted('email'))])->fetch();
         $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
         $hash = $account['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
         $ok = password_verify($password, $hash);
         validate($account && $ok ? [] : ['login'=>'Email hoặc mật khẩu không đúng']);
         validate($account['is_active'] ? [] : ['login'=>'Tài khoản đã bị khóa']);
-        session_regenerate_id(true);
-        $_SESSION = ['uid'=>(int)$account['id'],'seen'=>time()];
-        go(landing($account['role']));
+        signIn($account);
     }
     if ($page === 'logout') {
         $_SESSION = [];
@@ -129,6 +130,13 @@ function authPost(string $page, array &$view): void
     sql('UPDATE users SET password_hash=?,reset_token=NULL,reset_expires=NULL WHERE id=?', [password_hash(checkedPassword(),PASSWORD_DEFAULT),(int)$actor['id']]);
     flash('Đã đổi mật khẩu.');
     go('profile');
+}
+
+function signIn(array $account): never
+{
+    session_regenerate_id(true);
+    $_SESSION = ['uid'=>(int)$account['id'],'seen'=>time()];
+    go(landing($account['role']));
 }
 
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;

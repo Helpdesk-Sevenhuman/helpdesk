@@ -245,6 +245,7 @@ function profileView(array $actor, array $errors): void
 
 function authView(string $page, array $view, array $errors): void
 {
+    $googleClient = $page==='login' ? googleClientId() : '';
     $titles=['login'=>'Đăng nhập','register'=>'Tạo tài khoản','forgot'=>'Quên mật khẩu','reset'=>'Đặt lại mật khẩu'];
     $button=['login'=>'Đăng nhập','register'=>'Đăng ký','forgot'=>'Tạo liên kết đặt lại','reset'=>'Lưu mật khẩu mới'];
     $intro=['login'=>'Đăng nhập để gửi, theo dõi và xử lý yêu cầu hỗ trợ.','register'=>'Tạo tài khoản khách hàng để gửi yêu cầu hỗ trợ.','forgot'=>'Nhập email tài khoản của bạn.','reset'=>'Chọn mật khẩu mới cho tài khoản.'];
@@ -252,16 +253,15 @@ function authView(string $page, array $view, array $errors): void
     <div class="auth-layout">
       <section class="auth-intro" aria-labelledby="auth-intro-title">
         <div class="auth-intro-copy">
-          <h2 id="auth-intro-title">Trung tâm<br> hỗ trợ Helpdesk</h2>
+          <h2 id="auth-intro-title">Trung tâm hỗ trợ</h2>
           <p>Gửi yêu cầu và theo dõi tiến độ xử lý tại một nơi.</p>
-        </div>
-        <div class="auth-art" aria-hidden="true">
-          <div class="auth-art-ring auth-art-ring-outer"></div>
-          <div class="auth-art-ring auth-art-ring-inner"></div>
-          <div class="auth-art-tile"><img src="<?= h(basePath()) ?>/assets/helpdesk-hd.svg" width="96" height="96" alt=""></div>
         </div>
       </section>
     <section class="panel auth-panel">
+      <header class="auth-panel-header">
+        <?php brandLink('login'); ?>
+      </header>
+      <div class="auth-form-body">
       <?php heading($titles[$page],$intro[$page]); ?>
       <?php if (!empty($view['reset_requested'])): ?>
         <div class="notice" role="status">Yêu cầu đặt lại mật khẩu đã được tiếp nhận.
@@ -269,7 +269,7 @@ function authView(string $page, array $view, array $errors): void
         </div>
       <?php endif; ?>
       <?php fieldError($errors,'login'); ?>
-      <form method="post" class="form-stack">
+      <form method="post" class="form-stack"<?= $page==='login' ? ' id="password-login"' : '' ?>>
         <?= csrfField() ?>
         <?php
         if ($page==='register') {
@@ -286,13 +286,34 @@ function authView(string $page, array $view, array $errors): void
             authPasswordField('confirm','Xác nhận mật khẩu',$errors,'new-password');
         }
         ?>
-        <button class="btn btn-primary" type="submit"><?= h($button[$page]) ?></button>
+        <?php if ($page==='login'): ?><a class="auth-recovery" href="<?= h(url('forgot')) ?>">Quên mật khẩu?</a><?php endif; ?>
+        <?php if ($page!=='login'): ?><button class="btn btn-primary auth-submit" type="submit"><?= h($button[$page]) ?></button><?php endif; ?>
       </form>
       <?php if ($page==='login'): ?>
-        <div class="auth-links"><a href="<?= h(url('forgot')) ?>">Quên mật khẩu?</a><a href="<?= h(url('register')) ?>">Tạo tài khoản</a></div>
+        <div class="login-actions">
+        <?php if ($googleClient !== ''): ?>
+          <div class="google-signin">
+            <div class="google-divider"><span>hoặc</span></div>
+            <form method="post" data-google-signin data-client-id="<?= h($googleClient) ?>" data-nonce="<?= h(googleNonce()) ?>">
+              <?= csrfField() ?>
+              <input type="hidden" name="action" value="google">
+              <input type="hidden" name="credential">
+              <div class="google-button"></div>
+              <p class="muted google-unavailable" role="status" hidden>Google Sign-In chưa tải được. Bạn vẫn có thể đăng nhập bằng mật khẩu.</p>
+              <noscript><p class="muted">Cần bật JavaScript để đăng nhập bằng Google.</p></noscript>
+            </form>
+            <?php fieldError($errors,'google'); ?>
+          </div>
+        <?php endif; ?>
+          <button class="btn btn-primary auth-submit" type="submit" form="password-login"><?= h($button[$page]) ?></button>
+        </div>
+        <div class="auth-links"><span>Chưa có tài khoản?</span> <a href="<?= h(url('register')) ?>">Đăng ký</a></div>
+      <?php elseif ($page==='register'): ?>
+        <div class="auth-links"><span>Đã có tài khoản?</span> <a href="<?= h(url('login')) ?>">Đăng nhập</a></div>
       <?php else: ?>
         <div class="auth-links"><a href="<?= h(url('login')) ?>">Quay lại đăng nhập</a></div>
       <?php endif; ?>
+      </div>
     </section>
     </div>
     <?php

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/includes/bootstrap.php';
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/includes/google_auth.php';
 require __DIR__ . '/includes/tickets.php';
 require __DIR__ . '/includes/management.php';
 require __DIR__ . '/includes/views.php';
