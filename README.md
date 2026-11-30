@@ -1,52 +1,106 @@
 # Helpdesk
 
-Ứng dụng hỗ trợ tiếng Việt dùng PHP 8.1+, PDO, MySQL 8 hoặc MariaDB 10.4+, Apache, Bootstrap 5.3 và Chart.js 4. Giao diện gồm bốn vai trò và chạy cục bộ trên XAMPP.
+Helpdesk là ứng dụng tiếp nhận và xử lý yêu cầu hỗ trợ bằng tiếng Việt. Dự án chạy cục bộ trên Windows với XAMPP, PHP 8.1 trở lên, PDO, MySQL 8 hoặc MariaDB 10.4 trở lên. Giao diện dùng Bootstrap 5.3 và Chart.js 4.
 
-## Cài đặt trong năm bước
+- [Tải mã nguồn](#tải-mã-nguồn)
+- [Cài đặt trên XAMPP](#cài-đặt-trên-xampp)
+- [Tài khoản demo](#tài-khoản-demo)
+- [Dùng thử một ticket](#dùng-thử-một-ticket)
+- [Cổng kết nối và xử lý lỗi](#cổng-kết-nối-và-xử-lý-lỗi)
 
-1. Cài XAMPP và Git, rồi chạy lệnh sau trong PowerShell. Thư mục đích cần chưa tồn tại hoặc đang trống.
+## Tải mã nguồn
 
-   ```powershell
-   git clone https://github.com/Helpdesk-Sevenhuman/helpdesk.git 'C:\xampp\htdocs\helpdesk'
-   ```
+**Dùng Git.** Cài Git, mở PowerShell và chạy lệnh dưới đây. Thư mục đích cần chưa tồn tại hoặc đang trống. Nếu bạn cài XAMPP ở ổ đĩa khác, sửa đường dẫn cho đúng.
 
-2. Bật các phần mở rộng PHP `pdo_mysql`, `mbstring`, `fileinfo`, `zip` và `openssl`. Apache cần cho phép `.htaccess` và tài khoản chạy Apache cần quyền ghi vào `uploads` và `var`. Mở XAMPP Control Panel, khởi động **Apache** và **MySQL**.
-3. Mở [phpMyAdmin](http://localhost/phpmyadmin/). Trong một môi trường mới, nhập lần lượt `database/database.sql` và `database/seed.sql` với bảng mã UTF-8. Nhập thêm `database/demo-guest.sql` nếu cần tài khoản khách. Lược đồ tạo cơ sở dữ liệu `helpdesk`, tài khoản Admin cục bộ, năm danh mục và bốn mức ưu tiên.
-4. Mở [Helpdesk cục bộ](http://localhost/helpdesk/) và đăng nhập theo bảng bên dưới. Nếu MySQL dùng cổng khác mặc định, chỉnh DSN trong `config/local.php`. Nếu Apache nghe cổng 3000, mở [Helpdesk trên cổng 3000](http://localhost:3000/helpdesk/) và chỉnh `app_url` tương ứng. Bootstrap và Chart.js tải từ CDN. Phần định dạng cơ bản và số liệu dạng văn bản vẫn hiển thị khi CDN không truy cập được.
-5. Kiểm tra đăng nhập, tạo ticket, phân công và tải tệp trên máy demo. Nếu trình diễn email, chạy `composer install`, bật SMTP thử nghiệm rồi dùng địa chỉ người nhận thử nghiệm do nhóm cung cấp.
+```powershell
+git clone https://github.com/Helpdesk-Sevenhuman/helpdesk.git 'C:\xampp\htdocs\helpdesk'
+```
 
-| Vai trò | Email |
-|---|---|
-| Quản trị viên | `admin@helpdesk.test` |
-| Trưởng nhóm | `lead@helpdesk.test` |
-| Nhân viên hỗ trợ | `agent1@helpdesk.test`, `agent2@helpdesk.test`, `agent3@helpdesk.test` |
-| Khách hàng | `customer1@helpdesk.test` đến `customer5@helpdesk.test` |
+**Dùng ZIP.** [Tải nhánh main dạng ZIP](https://github.com/Helpdesk-Sevenhuman/helpdesk/archive/refs/heads/main.zip), giải nén và đặt nội dung vào `C:\xampp\htdocs\helpdesk`. Kiểm tra `C:\xampp\htdocs\helpdesk\index.php` có tồn tại và giữ các tệp `.htaccess`.
 
-Mật khẩu demo cho các tài khoản trên là `HelpdeskDemo2026!`. Chỉ dùng tài khoản, mật khẩu và dữ liệu mẫu cho demo cục bộ.
+## Cài đặt trên XAMPP
 
-Để thêm tài khoản khách riêng trên một bản cài đặt cục bộ, nhập `database/demo-guest.sql`. Tài khoản `guest@helpdesk.test` dùng mật khẩu `GuestDemo2026!` và có quyền Khách hàng. Tài khoản quản trị mở mục **Quản trị** từ thanh điều hướng.
+### Bật PHP và khởi động dịch vụ
 
-## Dùng thử luồng ticket
+1. Mở **XAMPP Control Panel**. Chọn **Config → PHP (php.ini)** ở dòng Apache.
+2. Kiểm tra đã bật `pdo_mysql`, `mbstring`, `fileinfo`, `zip` và `openssl`. Nếu dòng `extension=...` của một phần mở rộng bị vô hiệu hóa bằng dấu `;` ở đầu dòng, bỏ dấu đó. Nếu Apache đang chạy, dừng rồi khởi động lại sau khi sửa.
+3. Bấm **Start** cho **Apache** và **MySQL**. Apache cần đọc được `.htaccess`. Tài khoản chạy Apache cần quyền ghi vào thư mục `uploads` và `var`.
 
-1. Đăng nhập bằng tài khoản Khách hàng, chọn **Tạo yêu cầu**, rồi ghi lại mã `HD-…` sau khi gửi.
-2. Đăng nhập bằng tài khoản Trưởng nhóm, mở **Tất cả yêu cầu**, tìm mã vừa tạo và phân công cho Agent 1.
-3. Đăng nhập bằng tài khoản Agent 1, mở **Hàng đợi**, bắt đầu xử lý, rồi nhập giải pháp và chuyển ticket sang **Đã giải quyết**.
-4. Quay lại tài khoản khách hàng để xác nhận đóng và gửi đánh giá. Trong phpMyAdmin, chọn cơ sở dữ liệu `helpdesk` và mở bảng `tickets` để xem bản ghi.
+### Nhập dữ liệu lần đầu
 
-Để tải cập nhật sau khi đã clone, chạy `git pull` trong thư mục dự án.
+1. Mở [phpMyAdmin](http://localhost/phpmyadmin/) và chọn tab **Nhập (Import)** ở trang máy chủ. Nếu Apache chỉ nghe cổng 3000, mở [phpMyAdmin trên cổng 3000](http://localhost:3000/phpmyadmin/).
+2. Chọn [`database/database.sql`](database/database.sql), giữ định dạng **SQL**, chọn bảng mã UTF-8 nếu phpMyAdmin yêu cầu, rồi bấm **Nhập**. Tệp tạo cơ sở dữ liệu `helpdesk`, các bảng và tài khoản quản trị demo.
+3. Chọn tab **Nhập** lần nữa, nhập [`database/seed.sql`](database/seed.sql) để nạp tài khoản nhân viên, khách hàng và ticket mẫu. Muốn dùng riêng tài khoản `guest@helpdesk.test`, nhập thêm [`database/demo-guest.sql`](database/demo-guest.sql).
+4. Trong cột bên trái, chọn **helpdesk → tickets → Duyệt (Browse)** để xác nhận có dữ liệu mẫu. Các tệp SQL trên dành cho lần cài đặt mới. Khi cập nhật mã, dùng `git pull` và giữ cơ sở dữ liệu hiện có.
 
-## Cấu hình cục bộ
+### Mở ứng dụng
 
-Ví dụ cấu hình `config/local.php` cho môi trường cục bộ có SMTP thử nghiệm.
+Mở [Helpdesk trên localhost](http://localhost/helpdesk/). Nếu đã cấu hình Apache cổng 3000, mở [localhost:3000/helpdesk](http://localhost:3000/helpdesk/). Khi dùng cổng web khác, đặt `app_url` trong `config/local.php` để các liên kết email dùng đúng địa chỉ.
+
+## Tài khoản demo
+
+| Vai trò | Email | Mật khẩu | Màn hình sau khi đăng nhập |
+|---|---|---|---|
+| Quản trị viên | `admin@helpdesk.test` | `HelpdeskDemo2026!` | Tổng quan, có mục **Quản trị** |
+| Trưởng nhóm | `lead@helpdesk.test` | `HelpdeskDemo2026!` | Tổng quan, có **Tất cả yêu cầu** và **Hiệu suất** |
+| Nhân viên hỗ trợ | `agent1@helpdesk.test` | `HelpdeskDemo2026!` | **Hàng đợi** |
+| Nhân viên hỗ trợ bổ sung | `agent2@helpdesk.test`, `agent3@helpdesk.test` | `HelpdeskDemo2026!` | **Hàng đợi** |
+| Khách hàng | `customer1@helpdesk.test` đến `customer5@helpdesk.test` | `HelpdeskDemo2026!` | **Ticket của tôi** |
+| Khách demo | `guest@helpdesk.test` | `GuestDemo2026!` | **Ticket của tôi** |
+
+Tài khoản **Khách demo** có quyền Khách hàng và xuất hiện sau khi nhập `demo-guest.sql`. Các mật khẩu trên dành cho môi trường demo cục bộ. Để đổi vai trò khi thử, chọn tên tài khoản ở góc trên bên phải rồi chọn **Đăng xuất**. Bạn cũng có thể dùng các hồ sơ trình duyệt riêng để mở nhiều vai trò cùng lúc.
+
+## Dùng thử một ticket
+
+1. **Khách hàng tạo yêu cầu.** Đăng nhập bằng `customer1@helpdesk.test`, mở **Tạo yêu cầu**, nhập tiêu đề và mô tả, chọn danh mục và ưu tiên, rồi bấm **Gửi yêu cầu**. Ghi lại mã `HD-…` trên trang chi tiết.
+2. **Trưởng nhóm phân công.** Đăng nhập bằng `lead@helpdesk.test`, mở **Tất cả yêu cầu**, tìm theo mã rồi mở ticket. Trong mục **Phân công**, chọn **Trần Anh Chi** (tài khoản `agent1@helpdesk.test`) và bấm **Giao yêu cầu**.
+3. **Nhân viên xử lý.** Đăng nhập bằng `agent1@helpdesk.test`, vào **Hàng đợi → Của tôi**, mở ticket và bấm **Bắt đầu xử lý**. Khi xử lý xong, chọn **Đã giải quyết** trong **Chuyển trạng thái**, nhập nội dung vào **Câu hỏi hoặc giải pháp**, rồi bấm **Cập nhật**.
+4. **Khách hàng xác nhận.** Quay lại đúng tài khoản đã tạo ticket, mở **Ticket của tôi**, chọn **Xác nhận đã xong** trong mục **Chuyển trạng thái** rồi bấm **Cập nhật**. Sau đó chọn số sao và bấm **Gửi đánh giá**.
+5. **Đối chiếu dữ liệu.** Trong phpMyAdmin, chọn **helpdesk → tickets → Duyệt** và tìm mã vừa tạo trong cột `code`. Bảng `ticket_history` ghi lại các lần đổi trạng thái và phân công.
+
+Để xem chức năng quản trị, đăng nhập bằng `admin@helpdesk.test` rồi chọn **Quản trị**. Từ đây có thể quản lý người dùng, danh mục và thời hạn SLA.
+
+## Cổng kết nối và xử lý lỗi
+
+### Đổi cổng web hoặc cổng cơ sở dữ liệu
+
+Cổng **Apache** nằm trong URL mở bằng trình duyệt. Cổng **MySQL** nằm trong DSN mà PHP sử dụng. Hai cổng được cấu hình độc lập.
+
+Nếu Apache đang chạy cổng 80 và bạn muốn mở thêm cổng 3000 trên máy, chọn **Apache → Config → Apache (httpd.conf)**, giữ cấu hình cổng hiện có và thêm dòng sau nếu cổng 3000 chưa được cấu hình. Lưu tệp, dừng rồi khởi động lại Apache.
+
+```apache
+Listen 127.0.0.1:3000
+```
+
+Với Apache ở cổng 3000 và MySQL ở cổng 3307, ví dụ [`config/config.php`](config/config.php) có thể được ghi đè bằng tệp riêng `config/local.php` như sau. Đổi cổng, tên cơ sở dữ liệu, tên người dùng và mật khẩu theo XAMPP trên máy bạn. Tệp này được Git bỏ qua.
 
 ```php
 <?php
 return [
-    'dsn' => 'mysql:host=127.0.0.1;dbname=helpdesk;charset=utf8mb4',
+    'dsn' => 'mysql:host=127.0.0.1;port=3307;dbname=helpdesk;charset=utf8mb4',
     'db_user' => 'root',
     'db_password' => '',
+    'app_url' => 'http://localhost:3000/helpdesk',
+];
+```
+
+| Hiện tượng | Kiểm tra |
+|---|---|
+| Trình duyệt báo từ chối kết nối | Kiểm tra Apache đã chạy và URL có đúng cổng Apache. |
+| Báo 404 hoặc không thấy trang đăng nhập | Kiểm tra `index.php` nằm trực tiếp trong `C:\xampp\htdocs\helpdesk`. |
+| Trang báo lỗi khi truy cập dữ liệu | Kiểm tra MySQL đang chạy, đã nhập đủ SQL và DSN trong `config/local.php` trỏ đúng cổng và tên cơ sở dữ liệu. |
+| phpMyAdmin mở được nhưng thiếu bảng `tickets` | Xem dòng **Máy chủ** trong phpMyAdmin và đối chiếu cổng với DSN của Helpdesk. Chọn đúng cơ sở dữ liệu, rồi kiểm tra lần nhập `database.sql`. |
+| Tài khoản khách báo sai thông tin | Kiểm tra đã nhập `database/demo-guest.sql` trên cùng máy chủ mà Helpdesk đang dùng. |
+| Dashboard thiếu biểu đồ | Kiểm tra kết nối tới CDN. Số liệu dạng văn bản vẫn hiển thị khi Chart.js chưa tải được. |
+
+### SMTP thử nghiệm
+
+Luồng ticket hoạt động trên localhost với cấu hình mặc định. Nếu cần gửi email khi giải quyết ticket, chạy `composer install` trong thư mục dự án, sau đó thêm thiết lập SMTP thử nghiệm vào `config/local.php`.
+
+```php
+<?php
+return [
     'app_url' => 'http://localhost/helpdesk',
-    'demo' => true,
     'smtp' => [
         'host' => 'smtp.example.test',
         'username' => 'demo@example.test',
@@ -56,7 +110,16 @@ return [
 ];
 ```
 
-Trong bản demo, liên kết đặt lại mật khẩu xuất hiện ngay sau khi yêu cầu và chỉ dùng được một lần trong 30 phút. Tắt chế độ demo khi dùng ngoài môi trường cục bộ và tích hợp kênh gửi liên kết đặt lại cho người dùng. Luồng giải quyết vẫn lưu thành công nếu SMTP thất bại. Lỗi ghi vào `var/helpdesk.log`.
+Nếu đã có `config/local.php`, ghép phần `smtp` vào mảng cấu hình hiện tại. Luồng giải quyết vẫn lưu nếu SMTP thất bại. Lỗi được ghi vào `var/helpdesk.log`. Trong bản demo, liên kết đặt lại mật khẩu xuất hiện sau khi yêu cầu và chỉ dùng một lần trong 30 phút. Tắt chế độ demo và thiết lập kênh gửi liên kết trước khi sử dụng ngoài môi trường cục bộ.
+
+## Cập nhật mã nguồn
+
+Nếu đã tải bằng Git, mở PowerShell và chạy các lệnh sau. Nếu tải bằng ZIP, dùng nút tải ZIP để lấy bản mới.
+
+```powershell
+Set-Location 'C:\xampp\htdocs\helpdesk'
+git pull
+```
 
 ## Kiểm thử
 
