@@ -10,10 +10,25 @@ function brandLink(string $page): void
 {
     ?>
     <a class="brand" href="<?= h(url($page)) ?>">
-      <img class="brand-mark" src="<?= h(basePath()) ?>/assets/helpdesk-mark.png" width="38" height="38" alt="">
+      <img class="brand-mark" src="<?= h(basePath()) ?>/assets/helpdesk-hd.svg" width="38" height="38" alt="">
       <span>Helpdesk</span>
     </a>
     <?php
+}
+
+function accountAvatar(array $actor): void
+{
+    if (is_file(avatarPath((int)$actor['id']))) {
+        echo '<span class="avatar account-avatar" aria-hidden="true"><img src="'.h(url('avatar')).'" alt=""></span>';
+        return;
+    }
+    $name = $actor['full_name'];
+    $words = preg_split('/\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $initials = mb_substr($words[0] ?? '',0,1);
+    if (count($words)>1) {
+        $initials .= mb_substr(end($words),0,1);
+    }
+    echo '<span class="avatar account-avatar" aria-hidden="true">'.h(mb_strtoupper($initials)).'</span>';
 }
 
 function navigation(string $role): array
@@ -24,6 +39,51 @@ function navigation(string $role): array
         'lead'=>['dashboard'=>'Tổng quan','all'=>'Tất cả yêu cầu','report'=>'Hiệu suất'],
         default=>['dashboard'=>'Tổng quan','all'=>'Tất cả yêu cầu','report'=>'Hiệu suất','admin'=>'Quản trị','users'=>'Người dùng','categories'=>'Danh mục','sla'=>'SLA'],
     };
+}
+
+function uiIcon(string $name, string $class = 'action-icon'): string
+{
+    $shape = match ($name) {
+        'dashboard' => '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+        'all', 'tickets' => '<path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 6v2m0 3v2m0 3v2"/>',
+        'queue' => '<path d="M3 13h5l2 3h4l2-3h5M3 13l3-8h12l3 8v6H3z"/>',
+        'new' => '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/>',
+        'report' => '<path d="M4 4v16h16M9 15v-3m5 3V9m5 6V6"/>',
+        'admin' => '<path d="M12 22s7-3 7-9V6l-7-3-7 3v7c0 6 7 9 7 9z"/><path d="m9 12 2 2 4-4"/>',
+        'users' => '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m4 9v-2a4 4 0 0 0-3-4"/>',
+        'categories' => '<path d="M3 7V4h7l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+        'sla' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        'search' => '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>',
+        'filter' => '<path d="M4 7h16M7 12h10m-7 5h4"/>',
+        'reset' => '<path d="M4 11a8 8 0 1 1 2 6m-2-6V5m0 6h6"/>',
+        'edit' => '<path d="m14.5 5.5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11z"/>',
+        'lock' => '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
+        'unlock' => '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7-2.6M12 14v3"/>',
+        'show' => '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
+        'hide' => '<path d="m3 3 18 18M10.6 6.1a11 11 0 0 1 1.4-.1c6.5 0 10 6 10 6a18 18 0 0 1-3.2 3.5M15.2 17.5a10 10 0 0 1-3.2.5c-6.5 0-10-6-10-6a18 18 0 0 1 4.1-4.2"/>',
+        'check' => '<path d="m5 12 4 4L19 6"/>',
+        'cancel' => '<path d="m6 6 12 12M18 6 6 18"/>',
+        'send' => '<path d="m3 11 18-8-8 18-2-8-8-2zm8 2L21 3"/>',
+        'back' => '<path d="m12 5-7 7 7 7M5 12h14"/>',
+        'next' => '<path d="m12 5 7 7-7 7M19 12H5"/>',
+        'download' => '<path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>',
+        'upload' => '<path d="M12 15V3m-4 4 4-4 4 4M5 16v4h14v-4"/>',
+        'assign' => '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4m3 4h7m-3.5-3.5v7"/>',
+        'start' => '<path d="M8 5v14l11-7z"/>',
+        'star' => '<path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/>',
+        'logout' => '<path d="M10 4H5v16h5m4-13 5 5-5 5m5-5H9"/>',
+    };
+    return '<svg class="'.h($class).'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$shape.'</svg>';
+}
+
+function sidebarLink(string $target, string $label, string $page): void
+{
+    ?>
+    <a href="<?= h(url($target)) ?>" aria-label="<?= h($label) ?>" data-label="<?= h($label) ?>"<?= $page===$target ? ' aria-current="page"' : '' ?>>
+      <?= uiIcon($target,'glass-nav-icon') ?>
+      <span class="glass-nav-label"><?= h($label) ?></span>
+    </a>
+    <?php
 }
 
 function notificationList(array $actor, int $limit): array
@@ -82,7 +142,7 @@ function textareaField(string $name, string $label, array $errors, string $value
     echo '</label>';
 }
 
-function heading(string $title, string $description='', string $action='', string $label=''): void
+function heading(string $title, string $description='', string $action='', string $label='', string $icon=''): void
 {
     echo '<div class="page-heading" data-enter><div><h1>'.h($title).'</h1>';
     if ($description!=='') {
@@ -90,7 +150,7 @@ function heading(string $title, string $description='', string $action='', strin
     }
     echo '</div>';
     if ($action!=='') {
-        echo '<a class="btn btn-primary" href="'.h($action).'">'.h($label).'</a>';
+        echo '<a class="btn btn-primary" href="'.h($action).'">'.($icon !== '' ? uiIcon($icon) : '').h($label).'</a>';
     }
     echo '</div>';
 }
@@ -98,8 +158,11 @@ function heading(string $title, string $description='', string $action='', strin
 function render(string $page, ?array $actor, int $id, array $view, array $errors, array $alerts): void
 {
     switch ($page) {
-        case 'login': case 'register': case 'forgot': case 'reset': case 'profile':
-            authView($page,$actor,$view,$errors);
+        case 'login': case 'register': case 'forgot': case 'reset':
+            authView($page,$view,$errors);
+            return;
+        case 'profile':
+            profileView($actor,$errors);
             return;
         case 'tickets': case 'all': case 'queue':
             ticketListView($page,$actor);
@@ -130,13 +193,62 @@ function render(string $page, ?array $actor, int $id, array $view, array $errors
     }
 }
 
-function authView(string $page, ?array $actor, array $view, array $errors): void
+function profileView(array $actor, array $errors): void
 {
-    $titles=['login'=>'Đăng nhập','register'=>'Tạo tài khoản','forgot'=>'Quên mật khẩu','reset'=>'Đặt lại mật khẩu','profile'=>'Hồ sơ của bạn'];
-    $button=['login'=>'Đăng nhập','register'=>'Đăng ký','forgot'=>'Tạo liên kết đặt lại','reset'=>'Lưu mật khẩu mới','profile'=>'Đổi mật khẩu'];
-    $intro=['login'=>'Đăng nhập để gửi, theo dõi và xử lý yêu cầu hỗ trợ.','register'=>'Tạo tài khoản khách hàng để gửi yêu cầu hỗ trợ.','forgot'=>'Nhập email tài khoản của bạn.','reset'=>'Chọn mật khẩu mới cho tài khoản.','profile'=>'Cập nhật bảo mật tài khoản.'];
+    heading('Hồ sơ của bạn');
     ?>
-    <?php if ($page!=='profile'): ?>
+    <div class="profile-layout">
+      <section class="panel profile-editor" aria-labelledby="profile-details">
+        <div class="profile-identity">
+          <?php accountAvatar($actor); ?>
+          <div>
+            <strong><?= h($actor['full_name']) ?></strong>
+            <span class="profile-role"><?= h(ROLES[$actor['role']]) ?></span>
+          </div>
+        </div>
+        <form method="post" enctype="multipart/form-data" class="avatar-form" aria-label="Đổi ảnh đại diện">
+          <?= csrfField() ?>
+          <input type="hidden" name="action" value="save_avatar">
+          <div class="form-field">
+            <label for="profile-avatar">Ảnh đại diện</label>
+            <input class="form-control" id="profile-avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-help"<?= isset($errors['avatar']) ? ' aria-invalid="true"' : '' ?> required>
+            <small id="avatar-help">JPG, PNG hoặc WebP, tối đa 5 MB.</small>
+            <?php fieldError($errors,'avatar'); ?>
+          </div>
+          <button class="btn btn-outline-secondary" type="submit"><?= uiIcon('upload') ?> Lưu ảnh</button>
+        </form>
+        <h2 id="profile-details">Thông tin cá nhân</h2>
+        <form method="post" class="form-stack">
+          <?= csrfField() ?>
+          <input type="hidden" name="action" value="save_profile">
+          <?php textField('full_name','Họ và tên',$errors,isset($errors['full_name']) ? posted('full_name') : $actor['full_name'],'text',['autocomplete'=>'name','maxlength'=>100,'required'=>'required']); ?>
+          <div class="form-field">
+            <label for="profile-email">Email đăng nhập</label>
+            <input class="form-control" id="profile-email" type="email" value="<?= h($actor['email']) ?>" readonly>
+          </div>
+          <div class="profile-actions"><button class="btn btn-primary" type="submit"><?= uiIcon('check') ?> Lưu hồ sơ</button></div>
+        </form>
+      </section>
+      <section class="panel profile-security" aria-labelledby="profile-security">
+        <h2 id="profile-security">Bảo mật tài khoản</h2>
+        <form method="post" class="form-stack">
+          <?= csrfField() ?>
+          <?php authPasswordField('current','Mật khẩu hiện tại',$errors,'current-password'); ?>
+          <?php authPasswordField('password','Mật khẩu mới',$errors,'new-password'); ?>
+          <?php authPasswordField('confirm','Xác nhận mật khẩu',$errors,'new-password'); ?>
+          <div class="profile-actions"><button class="btn btn-outline-secondary" type="submit"><?= uiIcon('lock') ?> Đổi mật khẩu</button></div>
+        </form>
+      </section>
+    </div>
+    <?php
+}
+
+function authView(string $page, array $view, array $errors): void
+{
+    $titles=['login'=>'Đăng nhập','register'=>'Tạo tài khoản','forgot'=>'Quên mật khẩu','reset'=>'Đặt lại mật khẩu'];
+    $button=['login'=>'Đăng nhập','register'=>'Đăng ký','forgot'=>'Tạo liên kết đặt lại','reset'=>'Lưu mật khẩu mới'];
+    $intro=['login'=>'Đăng nhập để gửi, theo dõi và xử lý yêu cầu hỗ trợ.','register'=>'Tạo tài khoản khách hàng để gửi yêu cầu hỗ trợ.','forgot'=>'Nhập email tài khoản của bạn.','reset'=>'Chọn mật khẩu mới cho tài khoản.'];
+    ?>
     <div class="auth-layout">
       <section class="auth-intro" aria-labelledby="auth-intro-title">
         <div class="auth-intro-copy">
@@ -146,13 +258,11 @@ function authView(string $page, ?array $actor, array $view, array $errors): void
         <div class="auth-art" aria-hidden="true">
           <div class="auth-art-ring auth-art-ring-outer"></div>
           <div class="auth-art-ring auth-art-ring-inner"></div>
-          <div class="auth-art-tile"><img src="<?= h(basePath()) ?>/assets/helpdesk-mark.png" width="96" height="96" alt=""></div>
+          <div class="auth-art-tile"><img src="<?= h(basePath()) ?>/assets/helpdesk-hd.svg" width="96" height="96" alt=""></div>
         </div>
       </section>
-    <?php endif; ?>
-    <section class="panel auth-panel<?= $page==='profile' ? ' profile-panel' : '' ?>">
+    <section class="panel auth-panel">
       <?php heading($titles[$page],$intro[$page]); ?>
-      <?php if ($page==='profile'): ?><div class="profile-info"><strong><?= h($actor['full_name']) ?></strong><span><?= h($actor['email']) ?> · <?= h(ROLES[$actor['role']]) ?></span></div><?php endif; ?>
       <?php if (!empty($view['reset_requested'])): ?>
         <div class="notice" role="status">Yêu cầu đặt lại mật khẩu đã được tiếp nhận.
           <?php if (isset($view['reset_link'])): ?><a href="<?= h($view['reset_link']) ?>">Mở liên kết đặt lại mật khẩu</a><?php endif; ?>
@@ -168,14 +278,11 @@ function authView(string $page, ?array $actor, array $view, array $errors): void
         if (in_array($page,['login','register','forgot'],true)) {
             textField('email','Email',$errors,posted('email'),'email',['autocomplete'=>'email','maxlength'=>150]);
         }
-        if ($page==='profile') {
-            authPasswordField('current','Mật khẩu hiện tại',$errors,'current-password');
-        }
         if ($page!=='forgot') {
-            authPasswordField('password',in_array($page,['reset','profile'],true) ? 'Mật khẩu mới' : 'Mật khẩu',$errors,
+            authPasswordField('password',$page==='reset' ? 'Mật khẩu mới' : 'Mật khẩu',$errors,
                 $page==='login' ? 'current-password' : 'new-password');
         }
-        if (in_array($page,['register','reset','profile'],true)) {
+        if (in_array($page,['register','reset'],true)) {
             authPasswordField('confirm','Xác nhận mật khẩu',$errors,'new-password');
         }
         ?>
@@ -183,23 +290,27 @@ function authView(string $page, ?array $actor, array $view, array $errors): void
       </form>
       <?php if ($page==='login'): ?>
         <div class="auth-links"><a href="<?= h(url('forgot')) ?>">Quên mật khẩu?</a><a href="<?= h(url('register')) ?>">Tạo tài khoản</a></div>
-      <?php elseif ($page!=='profile'): ?>
+      <?php else: ?>
         <div class="auth-links"><a href="<?= h(url('login')) ?>">Quay lại đăng nhập</a></div>
       <?php endif; ?>
     </section>
-    <?php if ($page!=='profile'): ?></div><?php endif; ?>
+    </div>
     <?php
 }
 
 function authPasswordField(string $name, string $label, array $errors, string $autocomplete): void
 {
     $id='auth-'.$name;
+    $toggleLabel=$name==='confirm' ? 'Hiện mật khẩu xác nhận' : 'Hiện ' . mb_strtolower($label);
     ?>
     <div class="form-field">
       <label for="<?= h($id) ?>"><?= h($label) ?></label>
       <div class="auth-password">
         <input class="form-control" id="<?= h($id) ?>" name="<?= h($name) ?>" type="password" autocomplete="<?= h($autocomplete) ?>"<?= isset($errors[$name]) ? ' aria-invalid="true"' : '' ?>>
-        <button type="button" class="password-toggle" data-password-toggle aria-controls="<?= h($id) ?>" aria-pressed="false" hidden>Hiện</button>
+        <button type="button" class="password-toggle" data-password-toggle aria-controls="<?= h($id) ?>" aria-pressed="false" aria-label="<?= h($toggleLabel) ?>" title="Hiện mật khẩu" hidden>
+          <?= uiIcon('show','eye-open') ?>
+          <?= uiIcon('hide','eye-closed') ?>
+        </button>
       </div>
       <?php fieldError($errors,$name); ?>
     </div>

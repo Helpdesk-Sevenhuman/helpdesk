@@ -17,7 +17,7 @@ function dashboardView(array $actor): void
         $target=$key==='overdue' ? url($actor['role']==='agent' ? 'queue' : 'all',['sla'=>'overdue','from'=>date('Y-m-d',strtotime('-'.($range-1).' days'))]) : '';
         $value=$stats[$key]===null ? '—' : ($key==='satisfaction' ? number_format((float)$stats[$key],2,',','.').' / 5' : (string)$stats[$key]); ?>
         <section class="panel stat glass-metric metric-<?= h($key) ?>">
-          <h2><span class="metric-dot" aria-hidden="true"></span><?= h($label) ?></h2>
+          <h2><?= h($label) ?></h2>
           <?php if ($target): ?><a class="metric-link" aria-label="<?= h($label . ': ' . $value . '. Xem danh sách') ?>" href="<?= h($target) ?>"><?= h($value) ?><span class="glass-arrow" aria-hidden="true"></span></a><?php else: ?><strong><?= h($value) ?></strong><?php endif; ?>
         </section>
       <?php endforeach; ?>
@@ -66,7 +66,7 @@ function chartPanel(string $label, string $kind, array $data): void
 
 function reportView(): void
 {
-    heading('Hiệu suất nhân viên','Theo dõi khối lượng, thời gian giải quyết, SLA và điểm hài lòng.',url('csv'),'Xuất CSV');
+    heading('Hiệu suất nhân viên','Theo dõi khối lượng, thời gian giải quyết, SLA và điểm hài lòng.',url('csv'),'Xuất CSV','download');
     ?>
     <section class="panel"><div class="table-wrap"><table class="data-table">
       <thead><tr><th>Nhân viên</th><th>Được giao</th><th>Đã giải quyết</th><th>Giờ xử lý trung bình</th><th>Đạt SLA</th><th>Điểm hài lòng</th></tr></thead>

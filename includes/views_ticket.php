@@ -25,7 +25,20 @@ function ticketListView(string $page, array $actor): void
     $queue=$page==='queue';
     $canClaim=$queue && ($f['queue']??'')==='unassigned';
     $title=match($page) {'tickets'=>'Ticket của tôi','queue'=>'Hàng đợi',default=>'Tất cả yêu cầu'};
-    heading($title,$queue ? 'Yêu cầu được sắp theo hạn SLA gần nhất.' : ($customer ? 'Theo dõi yêu cầu bạn đã gửi.' : 'Tra cứu và quản lý các yêu cầu hỗ trợ.'),$customer ? url('new') : '','Tạo yêu cầu');
+    if ($customer): ?>
+      <div class="page-heading customer-ticket-heading" data-enter>
+        <div><h1><?= h($title) ?></h1><p>Theo dõi yêu cầu bạn đã gửi.</p></div>
+        <div class="customer-ticket-actions">
+          <div class="ticket-search" role="search" aria-label="Tìm yêu cầu">
+            <input class="form-control" type="search" name="q" form="ticket-filters" maxlength="150" value="<?= h($f['q']??'') ?>" aria-label="Tìm theo mã, tiêu đề hoặc mô tả" placeholder="Mã, tiêu đề…">
+            <button class="btn btn-outline-secondary" type="submit" form="ticket-filters" aria-label="Tìm kiếm"><?= uiIcon('search') ?><span class="ticket-search-label">Tìm kiếm</span></button>
+          </div>
+          <a class="btn btn-primary ticket-create" href="<?= h(url('new')) ?>"><?= uiIcon('new') ?> Tạo yêu cầu</a>
+        </div>
+      </div>
+    <?php else:
+        heading($title,$queue ? 'Yêu cầu được sắp theo hạn SLA gần nhất.' : 'Tra cứu và quản lý các yêu cầu hỗ trợ.');
+    endif;
     if ($queue): ?>
       <nav class="tabs" aria-label="Hàng đợi">
         <?php foreach (['mine'=>'Của tôi','unassigned'=>'Chưa giao'] as $key=>$label): ?>
@@ -34,12 +47,14 @@ function ticketListView(string $page, array $actor): void
       </nav>
     <?php endif; ?>
     <section class="panel list-panel">
-      <form method="get" action="<?= h(basePath()) ?>/index.php" class="filter-grid" aria-label="Bộ lọc yêu cầu">
+      <form id="ticket-filters" method="get" action="<?= h(basePath()) ?>/index.php" class="filter-grid" aria-label="Bộ lọc yêu cầu">
         <input type="hidden" name="page" value="<?= h($page) ?>">
         <?php if ($queue): ?><input type="hidden" name="queue" value="<?= h($f['queue']) ?>"><?php endif; ?>
         <?php if (($f['sla']??'')==='overdue'): ?><input type="hidden" name="sla" value="overdue"><?php endif; ?>
         <?php
-        textField('q','Tìm theo mã, tiêu đề hoặc mô tả',[],$f['q']??'','search',['maxlength'=>150,'placeholder'=>'Tìm yêu cầu']);
+        if (!$customer) {
+            textField('q','Tìm theo mã, tiêu đề hoặc mô tả',[],$f['q']??'','search',['maxlength'=>150,'placeholder'=>'Tìm yêu cầu']);
+        }
         selectField('status','Trạng thái',[''=>'Tất cả']+STATUSES,$f['status']??'');
         selectField('priority','Ưu tiên',[''=>'Tất cả']+priorities(),$f['priority']??'');
         selectField('category','Danh mục',[''=>'Tất cả']+catalog(false),$f['category']??'');
@@ -52,12 +67,11 @@ function ticketListView(string $page, array $actor): void
             textField('to','Đến ngày',[],$f['to']??'','date');
         }
         ?>
-        <div class="filter-actions"><button class="btn btn-primary" type="submit">Lọc</button><a href="<?= h(url($page,$queue ? ['queue'=>$f['queue']] : [])) ?>">Bỏ lọc</a></div>
+        <div class="filter-actions"><button class="btn <?= $customer ? 'btn-outline-secondary' : 'btn-primary' ?>" type="submit"><?= uiIcon('filter') ?> Lọc</button><a class="btn btn-quiet" href="<?= h(url($page,$queue ? ['queue'=>$f['queue']] : [])) ?>"><?= uiIcon('reset') ?> Bỏ lọc</a></div>
       </form>
       <div class="list-summary"><strong><?= h($view['total']) ?> yêu cầu</strong><?php if (($f['sla']??'')==='overdue'): ?><span class="status sla-late">Quá hạn SLA</span><?php endif; ?></div>
       <?php if (!$view['records']): ?>
         <div class="empty"><h2><?= $customer && !$f ? 'Bạn chưa có yêu cầu nào' : 'Không có yêu cầu phù hợp' ?></h2>
-          <?php if ($customer && !$f): ?><a class="btn btn-primary" href="<?= h(url('new')) ?>">Tạo yêu cầu</a><?php endif; ?>
         </div>
       <?php else: ?>
         <div class="table-wrap"><table class="data-table">
@@ -69,15 +83,15 @@ function ticketListView(string $page, array $actor): void
               <?php if (!$customer): ?><td><?= h($t['assignee']??'Chưa giao') ?></td><?php endif; ?>
               <td><?= slaBadge($t) ?></td><td class="muted nowrap"><?= h(formatDate($t['updated_at'])) ?></td>
               <?php if ($canClaim): ?><td><?php if ($t['status']==='new'): ?>
-                <form method="post" action="<?= h(url('ticket',['id'=>$t['id']])) ?>"><?= csrfField() ?><input type="hidden" name="action" value="claim"><button class="btn btn-outline-secondary" type="submit">Nhận</button></form>
+                <form method="post" action="<?= h(url('ticket',['id'=>$t['id']])) ?>"><?= csrfField() ?><input type="hidden" name="action" value="claim"><button class="btn btn-outline-secondary" type="submit"><?= uiIcon('check') ?> Nhận</button></form>
               <?php endif; ?></td><?php endif; ?></tr>
           <?php endforeach; ?></tbody>
         </table></div>
       <?php endif; ?>
       <?php if ($view['pages']>1): ?><nav class="pagination-bar" aria-label="Phân trang">
-        <?php if ($view['current']>1): ?><a class="btn btn-outline-secondary" href="<?= h(url($page,$f+['p'=>$view['current']-1])) ?>">Trang trước</a><?php endif; ?>
+        <?php if ($view['current']>1): ?><a class="btn btn-outline-secondary" href="<?= h(url($page,$f+['p'=>$view['current']-1])) ?>"><?= uiIcon('back') ?> Trang trước</a><?php endif; ?>
         <span>Trang <?= h($view['current']) ?> / <?= h($view['pages']) ?></span>
-        <?php if ($view['current']<$view['pages']): ?><a class="btn btn-outline-secondary" href="<?= h(url($page,$f+['p'=>$view['current']+1])) ?>">Trang sau</a><?php endif; ?>
+        <?php if ($view['current']<$view['pages']): ?><a class="btn btn-outline-secondary" href="<?= h(url($page,$f+['p'=>$view['current']+1])) ?>">Trang sau <?= uiIcon('next') ?></a><?php endif; ?>
       </nav><?php endif; ?>
     </section>
     <?php
@@ -131,7 +145,7 @@ function detailView(int $id, array $actor, array $errors): void
     $transitions=allowedTransitions($t,$actor);
     $action=posted('action');
     ?>
-    <a class="back-link" href="<?= h(url($customer ? 'tickets' : ($actor['role']==='agent' ? 'queue' : 'all'))) ?>">← Danh sách yêu cầu</a>
+    <a class="back-link" href="<?= h(url($customer ? 'tickets' : ($actor['role']==='agent' ? 'queue' : 'all'))) ?>"><?= uiIcon('back') ?> Danh sách yêu cầu</a>
     <div class="detail-head"><div class="eyebrow"><?= h($t['code']) ?></div><?php heading($t['title']); ?></div>
     <div class="detail-grid">
       <div class="detail-main">
@@ -161,7 +175,7 @@ function detailView(int $id, array $actor, array $errors): void
               <?php textareaField('body','Bình luận',$commentErrors,$action==='comment' ? posted('body') : ''); ?>
               <?php if (!$customer): ?><label class="check-field"><input type="checkbox" name="internal" value="1"<?= $action==='comment' && posted('internal')==='1' ? ' checked' : '' ?>> Ghi chú nội bộ</label><?php endif; ?>
               <?php filesField($commentErrors); ?>
-              <div><button class="btn btn-primary" type="submit">Gửi bình luận</button></div>
+              <div><button class="btn btn-primary" type="submit"><?= uiIcon('send') ?> Gửi bình luận</button></div>
             <?php endif; ?>
           </form>
         </section>
@@ -196,7 +210,7 @@ function detailView(int $id, array $actor, array $errors): void
               if ($transitions!==['closed'] && ($t['status']!=='new')) {
                   textareaField('note',$customer ? 'Lý do mở lại' : 'Câu hỏi hoặc giải pháp',$errors,posted('note'),3);
               } ?>
-              <button class="btn btn-primary" type="submit"><?= $t['status']==='new' ? 'Bắt đầu xử lý' : 'Cập nhật' ?></button>
+              <button class="btn btn-primary" type="submit"><?= uiIcon($t['status']==='new' ? 'start' : 'check') ?> <?= $t['status']==='new' ? 'Bắt đầu xử lý' : 'Cập nhật' ?></button>
             </form>
           </section>
         <?php endif; ?>
@@ -206,7 +220,7 @@ function detailView(int $id, array $actor, array $errors): void
               <?= csrfField() ?><input type="hidden" name="action" value="assign">
               <?php $choices=[''=>'Chọn nhân viên']; foreach (agents() as $agent) { $choices[$agent['id']]=$agent['full_name'].' · '.$agent['open_count'].' đang mở'; }
               selectField('assignee_id','Nhân viên hỗ trợ',$choices,$action==='assign' ? posted('assignee_id') : (string)$t['assignee_id'],$errors); ?>
-              <button class="btn btn-primary" type="submit">Giao yêu cầu</button>
+              <button class="btn btn-primary" type="submit"><?= uiIcon('assign') ?> Giao yêu cầu</button>
             </form>
           </section>
           <section class="panel"><h2>Phân loại</h2>
@@ -214,11 +228,11 @@ function detailView(int $id, array $actor, array $errors): void
               <?= csrfField() ?><input type="hidden" name="action" value="classify">
               <?php selectField('category_id','Danh mục',catalog()+[$t['category_id']=>$categories[$t['category_id']]],$action==='classify' ? posted('category_id') : (string)$t['category_id'],$errors); ?>
               <?php selectField('priority_id','Ưu tiên',$priorities,$action==='classify' ? posted('priority_id') : (string)$t['priority_id'],$errors); ?>
-              <button class="btn btn-outline-secondary" type="submit">Lưu phân loại</button>
+              <button class="btn btn-outline-secondary" type="submit"><?= uiIcon('check') ?> Lưu phân loại</button>
             </form>
           </section>
         <?php elseif ($actor['role']==='agent' && !$t['assignee_id'] && $t['status']==='new'): ?>
-          <section class="panel"><h2>Phân công</h2><form method="post"><?= csrfField() ?><input type="hidden" name="action" value="claim"><button class="btn btn-primary" type="submit">Nhận xử lý</button></form></section>
+          <section class="panel"><h2>Phân công</h2><form method="post"><?= csrfField() ?><input type="hidden" name="action" value="claim"><button class="btn btn-primary" type="submit"><?= uiIcon('check') ?> Nhận xử lý</button></form></section>
         <?php endif; ?>
         <?php if ($rating || ($customer && in_array($t['status'],['resolved','closed'],true))): ?>
           <section class="panel"><h2>Đánh giá hỗ trợ</h2>
@@ -228,7 +242,7 @@ function detailView(int $id, array $actor, array $errors): void
                 <?= csrfField() ?><input type="hidden" name="action" value="rate">
                 <?php selectField('stars','Mức độ hài lòng',[''=>'Chọn số sao',1=>'1 sao',2=>'2 sao',3=>'3 sao',4=>'4 sao',5=>'5 sao'],posted('stars'),$errors); ?>
                 <?php textareaField('rating_comment','Nhận xét (không bắt buộc)',$errors,posted('rating_comment'),3); ?>
-                <button class="btn btn-primary" type="submit">Gửi đánh giá</button>
+                <button class="btn btn-primary" type="submit"><?= uiIcon('star') ?> Gửi đánh giá</button>
               </form>
             <?php endif; ?>
           </section>

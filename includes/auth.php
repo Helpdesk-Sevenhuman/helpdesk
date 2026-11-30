@@ -6,10 +6,7 @@ function accountFields(bool $requiresPassword = true): array
     $name = posted('full_name');
     $email = mb_strtolower(posted('email'));
     $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-    $errors = [];
-    if ($name === '' || mb_strlen($name) > 100) {
-        $errors['full_name'] = 'Nhập họ tên từ 1 đến 100 ký tự.';
-    }
+    $errors = nameErrors($name);
     if (strlen($email) > 150 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $errors['email'] = 'Nhập email hợp lệ.';
     }
@@ -18,6 +15,13 @@ function accountFields(bool $requiresPassword = true): array
     }
     validate($errors);
     return [$name, $email, $password];
+}
+
+function nameErrors(string $name): array
+{
+    return $name === '' || mb_strlen($name) > 100
+        ? ['full_name'=>'Nhập họ tên từ 1 đến 100 ký tự.']
+        : [];
 }
 
 function passwordErrors(string $password): array
@@ -107,12 +111,90 @@ function authPost(string $page, array &$view): void
         go('login');
     }
     $actor = requireRole();
+    if (posted('action') === 'save_avatar') {
+        saveAvatar((int)$actor['id']);
+        flash('Đã cập nhật ảnh đại diện.');
+        go('profile');
+    }
+    if (posted('action') === 'save_profile') {
+        $name = posted('full_name');
+        validate(nameErrors($name));
+        sql('UPDATE users SET full_name=? WHERE id=?', [$name,(int)$actor['id']]);
+        flash('Đã cập nhật hồ sơ.');
+        go('profile');
+    }
     $current = is_string($_POST['current'] ?? null) ? $_POST['current'] : '';
     $hash = sql('SELECT password_hash FROM users WHERE id=?', [(int)$actor['id']])->fetchColumn();
     validate(password_verify($current,$hash) ? [] : ['current'=>'Mật khẩu hiện tại không đúng.']);
     sql('UPDATE users SET password_hash=?,reset_token=NULL,reset_expires=NULL WHERE id=?', [password_hash(checkedPassword(),PASSWORD_DEFAULT),(int)$actor['id']]);
     flash('Đã đổi mật khẩu.');
     go('profile');
+}
+
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+const AVATAR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+function avatarPath(int $accountId): string
+{
+    global $config;
+    return $config['uploads'] . '/avatars/' . hash('sha256',$config['dsn']) . '/' . $accountId . '.avatar';
+}
+
+function saveAvatar(int $accountId): void
+{
+    $file = $_FILES['avatar'] ?? [];
+    $status = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($status === UPLOAD_ERR_NO_FILE) {
+        validate(['avatar'=>'Chọn ảnh đại diện để tải lên.']);
+    }
+    $temp = $file['tmp_name'] ?? '';
+    if ($status !== UPLOAD_ERR_OK || !is_string($temp) || !is_uploaded_file($temp)
+        || ($file['size'] ?? 0) > AVATAR_MAX_BYTES) {
+        validate(['avatar'=>'Không tải được ảnh. Dung lượng tối đa là 5 MB.']);
+    }
+    $image = @getimagesize($temp);
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($temp);
+    if (!$image || !in_array($mime,AVATAR_MIME_TYPES,true) || $image['mime'] !== $mime) {
+        validate(['avatar'=>'Chọn ảnh JPG, PNG hoặc WebP hợp lệ.']);
+    }
+    if (min($image[0],$image[1]) < 1 || max($image[0],$image[1]) > 4096) {
+        validate(['avatar'=>'Chiều rộng và chiều cao của ảnh tối đa là 4096 px.']);
+    }
+    $path = avatarPath($accountId);
+    $directory = dirname($path);
+    if (!is_dir($directory) && !@mkdir($directory,0700,true) && !is_dir($directory)) {
+        throw new RuntimeException('Không tạo được thư mục ảnh đại diện.');
+    }
+    $staged = $directory . '/' . bin2hex(random_bytes(16)) . '.tmp';
+    if (!move_uploaded_file($temp,$staged)) {
+        throw new RuntimeException('Không ghi được ảnh đại diện.');
+    }
+    try {
+        if (!@rename($staged,$path)) {
+            throw new RuntimeException('Không thay được ảnh đại diện.');
+        }
+    } finally {
+        if (is_file($staged)) {
+            @unlink($staged);
+        }
+    }
+}
+
+function showAvatar(int $accountId): never
+{
+    $data = @file_get_contents(avatarPath($accountId),false,null,0,AVATAR_MAX_BYTES+1);
+    $image = $data !== false && strlen($data) <= AVATAR_MAX_BYTES ? @getimagesizefromstring($data) : false;
+    if (!$image || !in_array($image['mime'],AVATAR_MIME_TYPES,true)) {
+        http_response_code(404);
+        exit;
+    }
+    header('Content-Type: ' . $image['mime']);
+    header('Content-Length: ' . strlen($data));
+    header('Cross-Origin-Resource-Policy: same-origin');
+    if ($_SERVER['REQUEST_METHOD'] !== 'HEAD') {
+        echo $data;
+    }
+    exit;
 }
 
 function validReset(string $token): bool

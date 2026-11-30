@@ -12,7 +12,7 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <title><?= h($title) ?> · Helpdesk</title>
-  <link rel="icon" type="image/png" href="<?= h(basePath()) ?>/assets/helpdesk-mark.png">
+  <link rel="icon" type="image/svg+xml" href="<?= h(basePath()) ?>/assets/helpdesk-hd.svg">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
   <link rel="stylesheet" href="<?= h(basePath()) ?>/assets/app.css">
   <link rel="stylesheet" href="<?= h(basePath()) ?>/assets/glass.css">
@@ -23,15 +23,22 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
 <?php if ($glassUi): ?>
 <div class="glass-frame">
   <aside class="glass-sidebar">
-    <?php brandLink(landing($actor['role'])); ?>
-    <nav class="glass-nav" aria-label="Điều hướng chính">
+    <span class="glass-sidebar-light" aria-hidden="true"></span>
+    <div class="glass-sidebar-header">
+      <?php brandLink(landing($actor['role'])); ?>
+      <button class="glass-sidebar-toggle" type="button" aria-controls="glass-sidebar-nav" aria-expanded="true" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên" hidden>
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
+        <img class="brand-mark" src="<?= h(basePath()) ?>/assets/helpdesk-hd.svg" width="28" height="28" alt="">
+      </button>
+    </div>
+    <nav id="glass-sidebar-nav" class="glass-nav" aria-label="Điều hướng chính">
       <?php foreach ($workspaceLinks as $target=>$label): ?>
-        <a href="<?= h(url($target)) ?>"<?= $page===$target ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>
+        <?php sidebarLink($target,$label,$page); ?>
       <?php endforeach; ?>
       <?php if ($adminLinks): ?>
         <div class="glass-nav-divider"></div>
         <?php foreach ($adminLinks as $target=>$label): ?>
-          <a href="<?= h(url($target)) ?>"<?= $page===$target ? ' aria-current="page"' : '' ?>><?= h($label) ?></a>
+          <?php sidebarLink($target,$label,$page); ?>
         <?php endforeach; ?>
       <?php endif; ?>
     </nav>
@@ -45,8 +52,8 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
       <?php if ($page==='dashboard'): ?>
       <form class="glass-search" method="get" action="<?= h(basePath()) ?>/index.php">
         <input type="hidden" name="page" value="all">
-        <input type="search" name="q" maxlength="150" aria-label="Tìm yêu cầu" placeholder="Tìm yêu cầu…">
-        <button type="submit" aria-label="Tìm kiếm"><span class="glass-search-icon" aria-hidden="true"></span></button>
+        <input type="search" name="q" maxlength="150" aria-label="Tìm yêu cầu" placeholder="Tìm…">
+        <button type="submit" aria-label="Tìm kiếm"><?= uiIcon('search') ?></button>
       </form>
       <?php endif; ?>
     <?php else: ?>
@@ -56,18 +63,21 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
     <div class="top-actions">
       <details class="dropdown">
         <summary aria-label="Thông báo, <?= h($alerts['unread']??0) ?> chưa đọc"><span class="bell" aria-hidden="true"></span><?php if (!empty($alerts['unread'])): ?><b><?= h($alerts['unread']) ?></b><?php endif; ?></summary>
-        <div class="popover-panel">
-          <strong>Thông báo</strong>
-          <?php notificationItems($alerts['items']??[]); ?>
-          <a href="<?= h(url('notifications')) ?>">Xem tất cả</a>
+        <div class="popover-panel notification-menu">
+          <div class="menu-heading"><strong>Thông báo</strong></div>
+          <div class="notification-menu-list"><?php notificationItems($alerts['items']??[]); ?></div>
+          <a class="menu-action" href="<?= h(url('notifications')) ?>">Xem tất cả <span class="glass-arrow" aria-hidden="true"></span></a>
         </div>
       </details>
       <details class="dropdown">
-        <summary><span class="avatar" aria-hidden="true"><?= h(mb_strtoupper(mb_substr($actor['full_name'],0,1))) ?></span><span class="account-name"><?= h($actor['full_name']) ?></span></summary>
+        <summary aria-label="Tài khoản của <?= h($actor['full_name']) ?>"><?php accountAvatar($actor); ?><span class="account-name"><?= h($actor['full_name']) ?></span><span class="glass-account-arrow" aria-hidden="true"></span></summary>
         <div class="popover-panel profile-menu">
-          <small><?= h(ROLES[$actor['role']]) ?></small>
-          <a href="<?= h(url('profile')) ?>">Hồ sơ</a>
-          <form method="post" action="<?= h(url('logout')) ?>"><?= csrfField() ?><button type="submit" class="plain-button">Đăng xuất</button></form>
+          <div class="menu-heading menu-identity">
+            <?php accountAvatar($actor); ?>
+            <div><strong><?= h($actor['full_name']) ?></strong><small><?= h(ROLES[$actor['role']]) ?></small></div>
+          </div>
+          <a class="menu-action" href="<?= h(url('profile')) ?>">Hồ sơ <span class="glass-arrow" aria-hidden="true"></span></a>
+          <form method="post" action="<?= h(url('logout')) ?>"><?= csrfField() ?><button type="submit" class="plain-button menu-action"><?= uiIcon('logout') ?> Đăng xuất</button></form>
         </div>
       </details>
     </div>

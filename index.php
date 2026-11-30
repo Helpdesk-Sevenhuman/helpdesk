@@ -33,7 +33,7 @@ try {
         $actor=user();
         go($actor ? landing($actor['role']) : 'login');
     }
-    $special=['logout','download','notice','csv'];
+    $special=['logout','download','notice','csv','avatar'];
     if (!isset($pages[$page]) && !in_array($page,$special,true)) {
         fail(404,'Không tìm thấy trang.');
     }
@@ -51,6 +51,12 @@ try {
     }
     if (in_array($page,['logout','notice'],true) && !$post) {
         fail(405,'Phương thức không được hỗ trợ.');
+    }
+    if ($page==='avatar') {
+        if (!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD'],true)) {
+            fail(405,'Phương thức không được hỗ trợ.');
+        }
+        showAvatar((int)$actor['id']);
     }
     if ($page==='download') {
         downloadFile($id,$actor);

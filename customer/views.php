@@ -14,7 +14,7 @@ function createView(array $errors): void
         <?php selectField('priority_id','Ưu tiên',[''=>'Chọn ưu tiên']+priorities(),posted('priority_id'),$errors); ?>
       </div>
       <?php filesField($errors); ?>
-      <div class="action-row"><button class="btn btn-primary" type="submit">Gửi yêu cầu</button><a href="<?= h(url('tickets')) ?>">Hủy</a></div>
+      <div class="action-row"><button class="btn btn-primary" type="submit"><?= uiIcon('send') ?> Gửi yêu cầu</button><a class="btn btn-quiet" href="<?= h(url('tickets')) ?>"><?= uiIcon('cancel') ?> Hủy</a></div>
     </form></section>
     <?php
 }

@@ -41,20 +41,20 @@ function managementView(string $page, array $actor, array $errors): void
             <?php textField('response_hours','Giờ phản hồi',[],$editing ? posted('response_hours') : (string)$p['response_hours'],'number',['min'=>'1']);
             textField('resolve_hours','Giờ giải quyết',[],$editing ? posted('resolve_hours') : (string)$p['resolve_hours'],'number',['min'=>'1']);
             if ($editing) { fieldError($errors,'sla'); } ?>
-            <button class="btn btn-primary" type="submit">Lưu thời hạn</button>
+            <button class="btn btn-primary" type="submit"><?= uiIcon('check') ?> Lưu thời hạn</button>
           </form></section>
         <?php endforeach; ?></div>
         <?php
     }
 }
 
-function toggleForm(int $id, bool $isActive, string $label): void
+function toggleForm(int $id, bool $isActive, string $label, string $icon): void
 {
     ?>
     <form method="post" class="inline-form"><?= csrfField() ?>
       <input type="hidden" name="id" value="<?= h($id) ?>"><input type="hidden" name="action" value="active">
       <input type="hidden" name="active" value="<?= $isActive ? '0' : '1' ?>">
-      <button class="btn btn-outline-secondary" type="submit"><?= h($label) ?></button>
+      <button class="btn btn-outline-secondary btn-row" type="submit"><?= uiIcon($icon) ?> <?= h($label) ?></button>
     </form>
     <?php
 }
@@ -87,14 +87,15 @@ function usersView(array $actor, array $errors): void
         <form method="get" class="filter-grid">
           <input type="hidden" name="page" value="users">
           <?php textField('q','Tìm theo tên hoặc email',[],$q,'search'); selectField('role','Vai trò',[''=>'Tất cả']+ROLES,$role); ?>
-          <div class="filter-actions"><button class="btn btn-primary" type="submit">Lọc</button></div>
+          <div class="filter-actions"><button class="btn btn-primary" type="submit"><?= uiIcon('filter') ?> Lọc</button></div>
         </form>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
         <?php foreach (sql('SELECT id,full_name,email,role,is_active FROM users WHERE '.implode(' AND ',$where).' ORDER BY full_name,id',$args)->fetchAll() as $row): ?>
-          <tr><td><?= h($row['full_name']) ?></td><td><?= h($row['email']) ?></td><td><?= h(ROLES[$row['role']]) ?></td><td><?= $row['is_active'] ? 'Đang hoạt động' : 'Đã khóa' ?></td>
-            <td class="nowrap"><a href="<?= h(url('users',['edit'=>$row['id']])) ?>">Sửa</a>
-              <?php if ((int)$row['id']!==(int)$actor['id']) { toggleForm((int)$row['id'],(bool)$row['is_active'],$row['is_active'] ? 'Khóa' : 'Mở khóa'); } ?>
-            </td></tr>
+          <tr><td><?= h($row['full_name']) ?></td><td class="account-email"><?= h($row['email']) ?></td><td><?= h(ROLES[$row['role']]) ?></td>
+            <td><span class="status <?= $row['is_active'] ? 'record-active' : 'record-inactive' ?>"><?= $row['is_active'] ? 'Đang hoạt động' : 'Đã khóa' ?></span></td>
+            <td><div class="table-actions"><a class="btn btn-quiet btn-row" href="<?= h(url('users',['edit'=>$row['id']])) ?>"><?= uiIcon('edit') ?> Sửa</a>
+              <?php if ((int)$row['id']!==(int)$actor['id']) { toggleForm((int)$row['id'],(bool)$row['is_active'],$row['is_active'] ? 'Khóa' : 'Mở khóa',$row['is_active'] ? 'lock' : 'unlock'); } ?>
+            </div></td></tr>
         <?php endforeach; ?></tbody></table></div>
       </section>
       <section class="panel">
@@ -104,8 +105,8 @@ function usersView(array $actor, array $errors): void
           <?php textField('full_name','Họ và tên',$errors,$changed ? posted('full_name') : ($edited['full_name']??''),'text',['maxlength'=>100]);
           textField('email','Email',$errors,$changed ? posted('email') : ($edited['email']??''),'email',['maxlength'=>150]);
           selectField('role','Vai trò',$edited ? ROLES : array_intersect_key(ROLES,['agent'=>true,'lead'=>true]),$changed ? posted('role') : ($edited['role']??'agent'),$errors);
-          textField('password',$edited ? 'Mật khẩu mới (không bắt buộc)' : 'Mật khẩu',$errors,'','password',['autocomplete'=>'new-password']); ?>
-          <div class="action-row"><button class="btn btn-primary" type="submit">Lưu tài khoản</button><?php if ($edited): ?><a href="<?= h(url('users')) ?>">Hủy</a><?php endif; ?></div>
+          authPasswordField('password',$edited ? 'Mật khẩu mới (không bắt buộc)' : 'Mật khẩu',$errors,'new-password'); ?>
+          <div class="action-row"><button class="btn btn-primary" type="submit"><?= uiIcon('check') ?> Lưu tài khoản</button><?php if ($edited): ?><a class="btn btn-quiet" href="<?= h(url('users')) ?>"><?= uiIcon('cancel') ?> Hủy</a><?php endif; ?></div>
         </form>
       </section>
     </div>
@@ -125,13 +126,14 @@ function categoriesView(array $errors): void
     <div class="detail-grid">
       <section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Danh mục</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
       <?php foreach ($rows as $row): ?>
-        <tr><td><?= h($row['name']) ?></td><td><?= $row['is_active'] ? 'Đang hoạt động' : 'Đã ẩn' ?></td><td><a href="<?= h(url('categories',['edit'=>$row['id']])) ?>">Sửa</a>
-        <?php toggleForm((int)$row['id'],(bool)$row['is_active'],$row['is_active'] ? 'Ẩn' : 'Hiện'); ?></td></tr>
+        <tr><td><?= h($row['name']) ?></td><td><span class="status <?= $row['is_active'] ? 'record-active' : 'record-inactive' ?>"><?= $row['is_active'] ? 'Đang hoạt động' : 'Đã ẩn' ?></span></td>
+        <td><div class="table-actions"><a class="btn btn-quiet btn-row" href="<?= h(url('categories',['edit'=>$row['id']])) ?>"><?= uiIcon('edit') ?> Sửa</a>
+        <?php toggleForm((int)$row['id'],(bool)$row['is_active'],$row['is_active'] ? 'Ẩn' : 'Hiện',$row['is_active'] ? 'hide' : 'show'); ?></div></td></tr>
       <?php endforeach; ?></tbody></table></div></section>
       <section class="panel"><h2><?= $current ? 'Sửa danh mục' : 'Thêm danh mục' ?></h2>
         <form method="post" class="form-stack"><?= csrfField() ?><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="<?= h($current['id']??'') ?>">
           <?php textField('name','Tên danh mục',$errors,posted('action')==='save' ? posted('name') : ($current['name']??''),'text',['maxlength'=>100]); ?>
-          <div class="action-row"><button class="btn btn-primary" type="submit">Lưu danh mục</button><?php if ($current): ?><a href="<?= h(url('categories')) ?>">Hủy</a><?php endif; ?></div>
+          <div class="action-row"><button class="btn btn-primary" type="submit"><?= uiIcon('check') ?> Lưu danh mục</button><?php if ($current): ?><a class="btn btn-quiet" href="<?= h(url('categories')) ?>"><?= uiIcon('cancel') ?> Hủy</a><?php endif; ?></div>
         </form>
       </section>
     </div>

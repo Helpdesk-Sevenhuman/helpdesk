@@ -1,4 +1,32 @@
-const chartColors = ['#6559CA', '#726AE2', '#4788CD', '#198C8B', '#9865AE'];
+const glassStyle = getComputedStyle(document.body);
+const chartColors = [1, 2, 3, 4, 5].map(index => glassStyle.getPropertyValue(`--chart-${index}`).trim());
+const chartText = glassStyle.getPropertyValue('--muted').trim();
+const chartGrid = glassStyle.getPropertyValue('--line').trim();
+
+const sidebarToggle = document.querySelector('.glass-sidebar-toggle');
+if (sidebarToggle) {
+  const frame = sidebarToggle.closest('.glass-frame');
+  const storageKey = 'helpdesk.sidebar.compact';
+  const setCompact = compact => {
+    const label = compact ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
+    frame.classList.toggle('sidebar-compact', compact);
+    sidebarToggle.setAttribute('aria-expanded', String(!compact));
+    sidebarToggle.setAttribute('aria-label', label);
+    sidebarToggle.title = label;
+  };
+  try {
+    setCompact(localStorage.getItem(storageKey) === 'true');
+  } catch {}
+  sidebarToggle.hidden = false;
+  sidebarToggle.addEventListener('click', () => {
+    const compact = sidebarToggle.getAttribute('aria-expanded') === 'true';
+    frame.classList.add('sidebar-interacted');
+    setCompact(compact);
+    try {
+      localStorage.setItem(storageKey, String(compact));
+    } catch {}
+  });
+}
 
 for (const canvas of document.querySelectorAll('canvas[data-chart]')) {
   const values = JSON.parse(canvas.dataset.values);
@@ -14,7 +42,7 @@ for (const canvas of document.querySelectorAll('canvas[data-chart]')) {
       datasets: [{
         data: Object.values(values),
         backgroundColor: chartColors,
-        borderColor: '#f1f1fc',
+        borderColor: '#fff6ec',
         borderWidth: kind === 'bar' ? 0 : 3,
         borderRadius: kind === 'bar' ? 7 : 0,
         maxBarThickness: 42
@@ -26,11 +54,11 @@ for (const canvas of document.querySelectorAll('canvas[data-chart]')) {
       cutout: '67%',
       plugins: { legend: { display: false } },
       scales: kind === 'bar' ? {
-        x: { grid: { display: false }, ticks: { color: '#484966', maxRotation: 0, autoSkip: false, callback: (_, index) => {
+        x: { grid: { display: false }, ticks: { color: chartText, maxRotation: 0, autoSkip: false, callback: (_, index) => {
           const label = Object.keys(values)[index];
           return label.length > 10 ? label.split(/\s+(?=\S+$)/) : label;
         } } },
-        y: { beginAtZero: true, grid: { color: '#dcdcF1' }, ticks: { color: '#484966', precision: 0 } }
+        y: { beginAtZero: true, grid: { color: chartGrid }, ticks: { color: chartText, precision: 0 } }
       } : {}
     }
   });
@@ -54,8 +82,8 @@ for (const button of document.querySelectorAll('[data-password-toggle]')) {
   button.addEventListener('click', () => {
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
-    button.textContent = show ? 'Ẩn' : 'Hiện';
     button.setAttribute('aria-pressed', String(show));
+    button.title = show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
   });
 }
 document.addEventListener('keydown', event => {
@@ -66,5 +94,11 @@ document.addEventListener('keydown', event => {
         menu.querySelector('summary').focus();
       }
     }
+  }
+});
+
+document.addEventListener('click', event => {
+  for (const menu of menus) {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
   }
 });
