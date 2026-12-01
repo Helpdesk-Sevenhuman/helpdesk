@@ -65,6 +65,8 @@ function uiIcon(string $name, string $class = 'action-icon'): string
         'check' => '<path d="m5 12 4 4L19 6"/>',
         'cancel' => '<path d="m6 6 12 12M18 6 6 18"/>',
         'send' => '<path d="m3 11 18-8-8 18-2-8-8-2zm8 2L21 3"/>',
+        'mic' => '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/>',
+        'sound' => '<path d="M3 9h4l5-4v14l-5-4H3zM16 9a5 5 0 0 1 0 6m2.5-8.5a8 8 0 0 1 0 11"/>',
         'back' => '<path d="m12 5-7 7 7 7M5 12h14"/>',
         'next' => '<path d="m12 5 7 7-7 7M19 12H5"/>',
         'download' => '<path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>',

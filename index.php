@@ -8,6 +8,11 @@ require __DIR__ . '/includes/tickets.php';
 require __DIR__ . '/includes/management.php';
 require __DIR__ . '/includes/views.php';
 
+if (input('page', $_GET) === 'assistant') {
+    require __DIR__ . '/includes/chat.php';
+    serveHelpdeskChat();
+}
+
 $page=input('page',$_GET,'home');
 $id=number(input('id',$_GET));
 $guest=['login','register','forgot','reset'];

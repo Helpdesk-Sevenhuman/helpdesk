@@ -8,6 +8,10 @@
   </div>
 </div>
 <?php endif; ?>
+<?php if (($actor['role'] ?? '') === 'customer'): ?>
+<?php require __DIR__ . '/chat_view.php'; ?>
+<script src="<?= h(assetUrl('chat.js')) ?>" defer></script>
+<?php endif; ?>
 <?php if ($page==='dashboard' && http_response_code()<400): ?><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js" defer></script><?php endif; ?>
 <script src="<?= h(assetUrl('app.js')) ?>" defer></script>
 </body>

@@ -1,6 +1,7 @@
 import argparse
 import concurrent.futures
 import http.cookiejar
+import json
 import re
 import secrets
 import time
@@ -149,6 +150,23 @@ def run(base, performance=False):
     check("Customer sees progress, pending assignment and response deadline", all(
         label.encode() in details for label in ("Tiến độ yêu cầu", "Chưa giao", "Hạn phản hồi đầu tiên (SLA)")))
     code = re.search(rb"HD-\d{6}", details).group().decode()
+    response("Chat entry is visible to customers", customer.request("?page=tickets"), 200, "Mở Trợ lý Helpdesk")
+    response("Chat requires an authenticated session", guest.request("?page=assistant", {"message": code}), 401)
+    response("Chat requires customer role", admin.post("?page=assistant", {"message": code}, form="?page=dashboard"), 403)
+    response("Chat requires CSRF", customer.request("?page=assistant", {"message": code}), 403)
+    response("Chat rejects GET", customer.request("?page=assistant"), 405)
+    _, chat_payload = response("Chat returns the customer's live ticket status",
+        customer.post("?page=assistant", {"message": code}, form=ticket), 200, code)
+    chat_reply = json.loads(chat_payload)
+    check("Chat links to the customer's ticket and reports its actual deadline",
+        chat_reply["mode"] == "ticket" and chat_reply["action"]["url"] == ticket
+        and "Hạn giải quyết" in chat_reply["reply"])
+    response("Chat refuses rapid repeated requests",
+        customer.post("?page=assistant", {"message": code}, form=ticket), 429)
+    _, unauthorized_chat = response("Chat does not disclose another customer's ticket",
+        stranger.post("?page=assistant", {"message": code}, form="?page=tickets"), 200, excludes=code)
+    check("Chat offers only the ticket list for an inaccessible ticket",
+        json.loads(unauthorized_chat)["action"]["url"].endswith("?page=tickets"))
     attachment = re.search(rb'href="([^"]*/index\.php\?page=download&amp;id=\d+)"', details).group(1).decode().replace("&amp;", "&")
     response("US09 authorized download", customer.request(attachment), 200, "demo evidence")
     response("US09 another Customer cannot download", stranger.request(attachment), 403)

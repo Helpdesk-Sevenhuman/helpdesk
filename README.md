@@ -1,10 +1,12 @@
 # Helpdesk
 
-Ứng dụng web tiếng Việt để tiếp nhận, phân công và xử lý yêu cầu hỗ trợ. Khách hàng theo dõi tiến độ và trả lời ngay trên ticket. Nhân viên xử lý từ hàng đợi. Trưởng nhóm và quản trị viên theo dõi SLA, phân công và hiệu suất.
+Helpdesk tiếp nhận, phân công và xử lý yêu cầu hỗ trợ bằng tiếng Việt. Khách hàng theo dõi tiến độ, phản hồi trên ticket và tra cứu qua Trợ lý Helpdesk. Nhân viên xử lý từ hàng đợi. Trưởng nhóm và quản trị viên theo dõi SLA, phân công và hiệu suất.
 
 ![Trang đăng nhập Helpdesk với biểu mẫu email, mật khẩu và nút Google](screenshots/dang-nhap.jpg)
 
-[Cài đặt lần đầu](#cài-đặt-lần-đầu) · [Tài khoản demo](#tài-khoản-demo) · [Luồng demo](#luồng-demo) · [Ảnh giao diện](#ảnh-giao-diện) · [Cập nhật bản đang dùng](#cập-nhật-bản-đang-dùng)
+[Cài đặt lần đầu](#cài-đặt-lần-đầu) · [Tài khoản demo](#tài-khoản-demo) · [Luồng demo](#luồng-demo) · [Ảnh giao diện](#ảnh-giao-diện) · [Trợ lý Helpdesk](#trợ-lý-helpdesk) · [Cập nhật bản đang dùng](#cập-nhật-bản-đang-dùng)
+
+[Tải đặc tả yêu cầu phần mềm Helpdesk 1.2 (Word)](docs/SRS_Helpdesk.docx)
 
 ## Mở lại dự án đã cài
 
@@ -13,6 +15,8 @@
 3. Khi cần xem dữ liệu, mở [phpMyAdmin](http://localhost/phpmyadmin/), chọn cơ sở dữ liệu của ứng dụng, chọn **tickets → Duyệt**. Máy demo hiện tại dùng **helpdesk_demo** trên MariaDB cổng **3307**. Cài mới theo hướng dẫn dưới đây sẽ tạo **helpdesk**.
 
 Dữ liệu được giữ trong MariaDB sau khi tắt máy. Sau lần cài đầu, khởi động hai dịch vụ là đủ để mở Helpdesk. Có thể mở phpMyAdmin bất cứ khi nào cần xem dữ liệu.
+
+Nếu đã cấu hình AI, mở thêm Ollama sau khi khởi động máy. Bản Ollama cài bằng bộ cài Windows có thể mở từ Start, còn bản CLI chạy bằng `ollama serve`. Tra cứu ticket và hướng dẫn vẫn hoạt động khi Ollama đang tắt.
 
 ## Cài đặt lần đầu
 
@@ -116,6 +120,34 @@ Thiết lập một lần nếu cần chạy cảnh báo tự động ngay cả 
 
 <img src="screenshots/ticket-di-dong.jpg" alt="Danh sách ticket trên màn hình điện thoại" width="340">
 
+## Trợ lý Helpdesk
+
+Đăng nhập bằng tài khoản Khách hàng rồi mở **Trợ lý Helpdesk** ở góc dưới bên phải. Có thể thử các câu như “Tạo yêu cầu thế nào?”, “Ticket HD-000001 đến đâu rồi?” hoặc “Mình có bao nhiêu ticket đang mở?”. Khi tra một mã của bạn, trợ lý hiển thị trạng thái, người xử lý, hạn còn áp dụng và thời điểm phản hồi công khai gần nhất nếu có. Bạn mở biểu mẫu hoặc chi tiết qua liên kết trong câu trả lời để tiếp tục thao tác.
+
+![Trợ lý Helpdesk trả lời bằng tiếng Việt trên giao diện khách hàng](screenshots/tro-ly-helpdesk.png)
+
+| Chế độ | Trợ lý thực hiện |
+|---|---|
+| Hướng dẫn | Trả lời theo quy trình Helpdesk, gồm tạo yêu cầu, đính kèm, phân công, SLA, phản hồi và mở lại ticket. Dùng được ngay với XAMPP. |
+| Tra cứu | Đọc số lượng hoặc tiến độ ticket của tài khoản đang đăng nhập từ cơ sở dữ liệu. |
+| AI cục bộ | Với câu hỏi phù hợp, tạo một câu hỏi tiếng Việt để làm rõ sự cố, kèm hướng dẫn Helpdesk. Khi mô hình bận, tắt hoặc trả về kết quả không hợp lệ, trợ lý dùng hướng dẫn có sẵn. |
+
+### Bật AI tiếng Việt bằng Ollama
+
+1. Cài và mở [Ollama cho Windows](https://docs.ollama.com/windows). Nếu dùng bản CLI, chạy `ollama serve`.
+2. Tải mô hình bằng `ollama pull qwen2.5:1.5b`.
+3. Bật phần mở rộng PHP `curl`. Thêm dòng sau vào mảng cấu hình trong `config/local.php`, giữ các thiết lập cơ sở dữ liệu đang dùng, rồi tải lại Helpdesk. Nếu vừa sửa `php.ini`, khởi động lại Apache.
+
+   ```php
+   'chat_model' => 'qwen2.5:1.5b',
+   ```
+
+Apache gửi nội dung cần xử lý tới Ollama qua `127.0.0.1:11434`. Tra cứu ticket chạy trực tiếp trong PHP và MariaDB. Chatbot dùng cơ sở dữ liệu hiện có, nên nhóm có thể cập nhật mã nguồn mà không nhập thêm tệp SQL cho tính năng này. Cuộc trò chuyện hiển thị trong trang đang mở.
+
+### Dùng micro và đọc câu trả lời
+
+Khi trình duyệt hỗ trợ, bấm **Nhập bằng giọng nói**, đọc thông báo rồi chọn **Bắt đầu nghe**. Trình duyệt có thể xử lý âm thanh qua dịch vụ nhận dạng của trình duyệt. Bạn kiểm tra và sửa văn bản nhận dạng trước khi gửi. Nút **Đọc câu trả lời** sử dụng giọng tiếng Việt cục bộ nếu thiết bị đã có giọng đọc phù hợp.
+
 ## Cập nhật bản đang dùng
 
 1. Trong phpMyAdmin, chọn database đang dùng rồi chọn **Xuất** để tạo bản sao lưu. Giữ bản sao thư mục đính kèm và `config/local.php`.
@@ -153,7 +185,9 @@ Khi bật đăng ký Gmail, địa chỉ Gmail đã xác minh và chưa có tron
 | Helpdesk báo lỗi database | Kiểm tra MySQL đang chạy và DSN, tài khoản, mật khẩu, tên database khớp với phpMyAdmin. Xem thêm `var/helpdesk.log`. |
 | Google báo lỗi hoặc không hiện | Kiểm tra Client ID và origin. `localhost` và `127.0.0.1` là hai origin khác nhau. Với bản nâng cấp, kiểm tra cột `users.google_subject`. |
 | Không thấy cảnh báo khẩn | Kiểm tra `event_scheduler`, sự kiện trong đúng database và có tài khoản Trưởng nhóm đang hoạt động. |
+| Trợ lý chỉ trả hướng dẫn có sẵn | Kiểm tra Ollama đã chạy trên `127.0.0.1:11434`, `ollama list` có đúng tên mô hình, `chat_model` đã khai báo và PHP đã bật `curl`. Các câu hỏi về quy trình và mã ticket vẫn dùng nguồn dữ liệu của Helpdesk. |
+| Nút micro không xuất hiện | Dùng trình duyệt hỗ trợ nhận dạng giọng nói trên localhost hoặc HTTPS. Nếu thiết bị không hỗ trợ, vẫn có thể nhập bằng bàn phím. |
 
 ## Kiểm thử
 
-Chạy `python tests/acceptance.py http://localhost/helpdesk/index.php` với một bản chạy riêng, trỏ tới database kiểm thử. Bộ kiểm thử tạo và thay đổi dữ liệu. Để kiểm tra hiệu năng, nhập `tests/seed-load.sql` vào database kiểm thử rồi chạy với cờ `--performance`.
+Chạy `python tests/acceptance.py <URL-index.php-của-bản-kiểm-thử>` trên một bản chạy riêng trỏ tới database kiểm thử. Bộ kiểm thử tạo và thay đổi dữ liệu. Các kiểm tra trợ lý gồm phiên đăng nhập, vai trò, CSRF, giới hạn gửi và quyền xem ticket, chạy được khi Ollama tắt. Để thử AI, cấu hình mô hình rồi hỏi một tình huống cần làm rõ, như “Phần mềm kế toán tự thoát khi xuất báo cáo, mình nên làm gì?”. Với kiểm thử hiệu năng, nhập `tests/seed-load.sql` vào database kiểm thử rồi chạy với cờ `--performance`.
