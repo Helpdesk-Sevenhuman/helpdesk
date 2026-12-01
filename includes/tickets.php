@@ -130,7 +130,7 @@ function changeStatus(array $ticket, string $to, ?int $actor, string $note = '',
         closed_at=IF(?='closed',NOW(),closed_at) WHERE id=?",
         [$to,$from,$to,$from,$to,$to,$id]);
     history($id,$actor,'status',$from,$to);
-    if ($note !== '') {
+    if ($note !== '' && $to !== 'closed') {
         sql('INSERT INTO ticket_comments (ticket_id,user_id,body,is_internal) VALUES (?,?,?,0)',[$id,$actor,$note]);
     }
     $message=$ticket['code'] . ' chuyển sang ' . STATUSES[$to] . '.';
@@ -155,7 +155,7 @@ function uploadedFiles(): array
     $allowed = [
         'jpg'=>['image/jpeg'],'png'=>['image/png'],'pdf'=>['application/pdf'],
         'txt'=>['text/plain','application/x-empty','inode/x-empty'],
-        'docx'=>['application/zip','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        'docx'=>['application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/zip'],
     ];
     $finfo = new finfo(FILEINFO_MIME_TYPE);
     $files = [];
@@ -166,19 +166,27 @@ function uploadedFiles(): array
         }
         $original = $uploads['name'][$index] ?? '';
         $temp = $uploads['tmp_name'][$index] ?? '';
-        if (!is_string($original) || !is_string($temp)) {
+        if (!is_string($original) || !mb_check_encoding($original,'UTF-8') || !is_string($temp)) {
             validate(['files'=>'Tệp đính kèm không hợp lệ.']);
         }
-        $name = mb_substr(basename(str_replace('\\','/',$original)),0,255);
+        $name = basename(str_replace('\\','/',$original));
+        $extension = pathinfo($name,PATHINFO_EXTENSION);
+        $ext = strtolower($extension);
+        $name = isset($allowed[$ext])
+            ? mb_substr(pathinfo($name,PATHINFO_FILENAME),0,254-mb_strlen($extension)) . '.' . $extension
+            : mb_substr($name,0,255);
         $size = $uploads['size'][$index] ?? 0;
         if ($error !== UPLOAD_ERR_OK || $size > 5242880 || !is_uploaded_file($temp)) {
             $errors[] = $name . ': tải lên thất bại hoặc vượt quá 5 MB.';
             continue;
         }
-        $ext = strtolower(pathinfo($name,PATHINFO_EXTENSION));
         $mime = $finfo->file($temp);
         $valid = in_array($mime,$allowed[$ext] ?? [],true);
         if ($valid && $ext === 'docx') {
+            if (!class_exists(ZipArchive::class)) {
+                $errors[] = 'Máy chủ chưa bật hỗ trợ tệp DOCX. Bạn có thể gửi PDF hoặc TXT.';
+                continue;
+            }
             $zip = new ZipArchive();
             $valid = $zip->open($temp,ZipArchive::RDONLY) === true;
             if ($valid) {
@@ -236,10 +244,10 @@ function createTicket(array $actor): never
     $priorityId=number(posted('priority_id'));
     $files=uploadedFiles();
     $errors=[];
-    if (mb_strlen($title)<5 || mb_strlen($title)>150) {
+    if (!mb_check_encoding($title,'UTF-8') || mb_strlen($title)<5 || mb_strlen($title)>150) {
         $errors['title']='Nhập tiêu đề từ 5 đến 150 ký tự.';
     }
-    if ($description==='' || strlen($description)>65535) {
+    if ($description==='' || !mb_check_encoding($description,'UTF-8') || strlen($description)>65535) {
         $errors['description']='Nhập mô tả hợp lệ.';
     }
     sql('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
@@ -280,7 +288,8 @@ function createTicket(array $actor): never
 function postComment(int $id, array $actor): void
 {
     $body=posted('body');
-    validate($body !== '' && strlen($body)<=65535 ? [] : ['body'=>'Nhập nội dung bình luận hợp lệ.']);
+    validate($body !== '' && mb_check_encoding($body,'UTF-8') && strlen($body)<=65535
+        ? [] : ['body'=>'Nhập nội dung bình luận hợp lệ.']);
     $internal=posted('internal')==='1';
     if ($internal && $actor['role']==='customer') {
         fail(403,'Không có quyền truy cập');
@@ -325,7 +334,7 @@ function ticketPost(int $id, array $actor): never
                     if (!in_array($to,allowedTransitions($t,$actor),true)) {
                         fail(403,'Không có quyền chuyển sang trạng thái này.');
                     }
-                    $note=posted('note');
+                    $note=$to==='closed' ? '' : posted('note');
                     $reason=match($to) {
                         'resolved'=>'Bắt buộc nhập giải pháp',
                         'waiting'=>'Nhập câu hỏi cho khách hàng.',
@@ -333,7 +342,8 @@ function ticketPost(int $id, array $actor): never
                         default=>'',
                     };
                     validate($reason!=='' && $note==='' ? ['note'=>$reason] : []);
-                    validate(strlen($note)<=65535 ? [] : ['note'=>'Nội dung quá dài.']);
+                    validate(mb_check_encoding($note,'UTF-8') && strlen($note)<=65535
+                        ? [] : ['note'=>'Nội dung không hợp lệ hoặc quá dài.']);
                     changeStatus($t,$to,$uid,$note);
                     return $to==='resolved' ? $t : null;
                 case 'assign':
@@ -385,7 +395,8 @@ function ticketPost(int $id, array $actor): never
                     $stars=number(posted('stars'));
                     $note=posted('rating_comment');
                     validate($stars>=1 && $stars<=5 ? [] : ['stars'=>'Chọn từ 1 đến 5 sao.']);
-                    validate(strlen($note)<=65535 ? [] : ['rating_comment'=>'Nhận xét quá dài.']);
+                    validate(mb_check_encoding($note,'UTF-8') && strlen($note)<=65535
+                        ? [] : ['rating_comment'=>'Nhận xét không hợp lệ hoặc quá dài.']);
                     if (sql('SELECT id FROM ratings WHERE ticket_id=?',[$id])->fetchColumn()) {
                         fail(409,'Yêu cầu đã được đánh giá.');
                     }
@@ -419,7 +430,9 @@ function downloadFile(int $id, array $actor): never
         fail(404,'Không tìm thấy tệp.');
     }
     session_write_close();
-    header('Content-Type: ' . $file['mime']);
+    $mime=$file['mime']==='application/zip' && strtolower(pathinfo($file['original_name'],PATHINFO_EXTENSION))==='docx'
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : $file['mime'];
+    header('Content-Type: ' . $mime);
     header('Content-Length: ' . filesize($path));
     header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode($file['original_name']));
     readfile($path);

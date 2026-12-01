@@ -57,9 +57,9 @@ function ticketListView(string $page, array $actor): void
         if (!$queue) {
             $agents=sql("SELECT id,full_name FROM users WHERE role='agent' OR id IN (SELECT assignee_id FROM tickets) ORDER BY full_name")->fetchAll(PDO::FETCH_KEY_PAIR);
             selectField('assignee','Người xử lý',[''=>'Tất cả','none'=>'Chưa giao']+$agents,$f['assignee']??'');
-            textField('from','Từ ngày',[],$f['from']??'','date');
-            textField('to','Đến ngày',[],$f['to']??'','date');
         }
+        textField('from','Từ ngày',[],$f['from']??'','date');
+        textField('to','Đến ngày',[],$f['to']??'','date');
         ?>
         <div class="filter-actions"><button class="btn btn-primary" type="submit"><?= uiIcon('filter') ?> Lọc</button><a class="btn btn-quiet" href="<?= h(url($page,$queue ? ['queue'=>$f['queue']] : [])) ?>"><?= uiIcon('reset') ?> Bỏ lọc</a></div>
       </form>
@@ -310,18 +310,34 @@ function detailView(int $id, array $actor, array $errors): void
         <?php endif; ?>
         <?php if ($transitions): ?>
           <section class="panel" id="ticket-status"><h2>Cập nhật trạng thái</h2>
+            <?php if ($customer): ?>
+            <form method="post" class="form-stack">
+              <?= csrfField() ?><input type="hidden" name="action" value="status">
+              <input type="hidden" name="status" value="closed">
+              <button class="btn btn-primary" type="submit"><?= uiIcon('check') ?> Xác nhận đã xong</button>
+            </form>
+            <?php if (in_array('in_progress',$transitions,true)): ?>
+            <details class="mt-3"<?= isset($errors['note']) ? ' open' : '' ?>>
+              <summary>Mở lại yêu cầu</summary>
+              <form method="post" class="form-stack mt-2">
+                <?= csrfField() ?><input type="hidden" name="action" value="status">
+                <input type="hidden" name="status" value="in_progress">
+                <?php textareaField('note','Lý do mở lại',$errors,posted('note'),3); ?>
+                <button class="btn btn-outline-secondary" type="submit"><?= uiIcon('reset') ?> Mở lại</button>
+              </form>
+            </details>
+            <?php endif; ?>
+            <?php else: ?>
             <form method="post" class="form-stack">
               <?= csrfField() ?><input type="hidden" name="action" value="status">
               <?php $labels=array_intersect_key(STATUSES,array_flip($transitions));
-              if ($customer) {
-                  $labels=array_replace($labels,array_intersect_key(['closed'=>'Xác nhận đã xong','in_progress'=>'Mở lại'],$labels));
-              }
               selectField('status','Chuyển trạng thái',$labels,posted('status'));
               if ($transitions!==['closed'] && ($t['status']!=='new')) {
-                  textareaField('note',$customer ? 'Lý do mở lại' : 'Câu hỏi hoặc giải pháp',$errors,posted('note'),3);
+                  textareaField('note','Câu hỏi hoặc giải pháp',$errors,posted('note'),3);
               } ?>
               <button class="btn btn-primary" type="submit"><?= uiIcon($t['status']==='new' ? 'start' : 'check') ?> <?= $t['status']==='new' ? 'Bắt đầu xử lý' : 'Cập nhật' ?></button>
             </form>
+            <?php endif; ?>
           </section>
         <?php endif; ?>
         <?php if ($manager && $t['status']!=='closed'): ?>

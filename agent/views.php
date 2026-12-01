@@ -8,13 +8,13 @@ function dashboardView(array $actor): void
     ?>
     <div class="dashboard-heading">
       <?php heading('Tổng quan hỗ trợ',$actor['role']==='agent' ? 'Các yêu cầu được giao cho bạn.' : 'Theo dõi khối lượng yêu cầu và chất lượng hỗ trợ.'); ?>
-      <nav class="tabs glass-period" aria-label="Khoảng thời gian">
+      <nav class="tabs glass-period" aria-label="Khoảng thời gian của biểu đồ, điểm hài lòng và cập nhật gần đây">
         <?php foreach ([7,30] as $days): ?><a href="<?= h(url('dashboard',['days'=>$days])) ?>"<?= $days===$range ? ' aria-current="page"' : '' ?>><?= h($days) ?> ngày</a><?php endforeach; ?>
       </nav>
     </div>
     <div class="stats-grid glass-metrics">
       <?php foreach ($tiles as $key=>$label):
-        $target=$key==='overdue' ? url($actor['role']==='agent' ? 'queue' : 'all',['sla'=>'overdue','from'=>date('Y-m-d',strtotime('-'.($range-1).' days'))]) : '';
+        $target=$key==='overdue' ? url($actor['role']==='agent' ? 'queue' : 'all',['sla'=>'overdue']) : '';
         $value=$stats[$key]===null ? '—' : ($key==='satisfaction' ? number_format((float)$stats[$key],2,',','.').' / 5' : (string)$stats[$key]); ?>
         <section class="panel stat glass-metric metric-<?= h($key) ?>">
           <h2><?= h($label) ?></h2>

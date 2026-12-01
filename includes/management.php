@@ -8,7 +8,10 @@ function adminPost(string $page, array $actor): never
     if ($page==='users') {
         if ($action==='active') {
             validate($id!==(int)$actor['id'] ? [] : ['account'=>'Bạn không thể khóa tài khoản của mình.']);
-            sql('UPDATE users SET is_active=?,reset_token=NULL,reset_expires=NULL WHERE id=?',[(int)(posted('active')==='1'),$id]);
+            if (!sql('UPDATE users SET is_active=?,reset_token=NULL,reset_expires=NULL WHERE id=?',[(int)(posted('active')==='1'),$id])->rowCount()
+                && !sql('SELECT id FROM users WHERE id=?',[$id])->fetchColumn()) {
+                fail(404,'Không tìm thấy tài khoản.');
+            }
         } elseif ($action==='team_dispatch') {
             $enabled=posted('enabled');
             if (!in_array($enabled,['0','1'],true)) {
@@ -22,16 +25,26 @@ function adminPost(string $page, array $actor): never
             $role=posted('role');
             validate(isset(ROLES[$role]) && ($id || in_array($role,['agent','lead'],true)) ? [] : ['role'=>'Vai trò không hợp lệ.']);
             validate($id!==(int)$actor['id'] || $role==='admin' ? [] : ['role'=>'Bạn không thể đổi vai trò của mình.']);
-            if ($id && !sql('SELECT id FROM users WHERE id=?',[$id])->fetchColumn()) {
-                fail(404,'Không tìm thấy tài khoản.');
-            }
-            saveAccount($name,$email,$password,$role,$id);
+            atomic(function () use ($id,$name,$email,$password,$role): void {
+                if ($id) {
+                    $hash=sql('SELECT password_hash FROM users WHERE id=? FOR UPDATE',[$id])->fetchColumn();
+                    if ($hash===false) {
+                        fail(404,'Không tìm thấy tài khoản.');
+                    }
+                    validate($role==='customer' || $hash!==GOOGLE_ONLY_PASSWORD || $password!==''
+                        ? [] : ['password'=>'Đặt mật khẩu trước khi chuyển tài khoản Google sang vai trò nhân viên.']);
+                }
+                saveAccount($name,$email,$password,$role,$id);
+            });
         } else {
             fail(400,'Thao tác không hợp lệ.');
         }
     } elseif ($page==='categories') {
         if ($action==='active') {
-            sql('UPDATE categories SET is_active=? WHERE id=?',[(int)(posted('active')==='1'),$id]);
+            if (!sql('UPDATE categories SET is_active=? WHERE id=?',[(int)(posted('active')==='1'),$id])->rowCount()
+                && !sql('SELECT id FROM categories WHERE id=?',[$id])->fetchColumn()) {
+                fail(404,'Không tìm thấy danh mục.');
+            }
         } elseif ($action==='delete') {
             atomic(function () use ($id): void {
                 if (!sql('SELECT id FROM categories WHERE id=? FOR UPDATE',[$id])->fetchColumn()) {
@@ -47,9 +60,14 @@ function adminPost(string $page, array $actor): never
             go($page);
         } elseif ($action==='save') {
             $name=posted('name');
-            validate($name!=='' && mb_strlen($name)<=100 ? [] : ['name'=>'Nhập tên từ 1 đến 100 ký tự.']);
+            validate($name!=='' && mb_check_encoding($name,'UTF-8') && mb_strlen($name)<=100 ? [] : ['name'=>'Nhập tên từ 1 đến 100 ký tự.']);
             try {
-                $id ? sql('UPDATE categories SET name=? WHERE id=?',[$name,$id]) : sql('INSERT INTO categories (name) VALUES (?)',[$name]);
+                if (!$id) {
+                    sql('INSERT INTO categories (name) VALUES (?)',[$name]);
+                } elseif (!sql('UPDATE categories SET name=? WHERE id=?',[$name,$id])->rowCount()
+                    && !sql('SELECT id FROM categories WHERE id=?',[$id])->fetchColumn()) {
+                    fail(404,'Không tìm thấy danh mục.');
+                }
             } catch (PDOException $error) {
                 if ((int)($error->errorInfo[1]??0)===1062) {
                     validate(['name'=>'Danh mục đã tồn tại.']);
@@ -83,7 +101,7 @@ function filterTickets(string $page, array $actor): array
     $filters=[];
     foreach (['q','status','priority','category','assignee','from','to','sla','queue'] as $key) {
         $value=input($key,$_GET);
-        if ($value!=='') {
+        if ($value!=='' && mb_check_encoding($value,'UTF-8')) {
             $filters[$key]=$value;
         }
     }
@@ -120,8 +138,8 @@ function filterTickets(string $page, array $actor): array
         $values[]=$from;
     }
     if ($to=dateFilter($filters['to']??'')) {
-        $where[]='t.created_at<DATE_ADD(?,INTERVAL 1 DAY)';
-        $values[]=$to;
+        $where[]='t.created_at<=?';
+        $values[]=$to . ' 23:59:59';
     }
     if (($filters['sla']??'')==='overdue') {
         $where[]=OVERDUE;
@@ -180,11 +198,17 @@ function notifySla(array $actor): void
     }
     foreach ([['response','phản hồi',RESPONSE_OPEN],['resolve','giải quyết',RESOLUTION_OPEN]] as [$type,$label,$open]) {
         $due='t.sla_' . $type . '_due';
+        $prefix="CONCAT(ctx.recipient, ':', t.id, ':', ctx.kind, ':')";
+        $key="CONCAT($prefix, DATE_FORMAT($due, '%Y%m%d%H%i%s'))";
+        $legacyKey="CONCAT($prefix, NULLIF(UNIX_TIMESTAMP($due),0))";
         sql("INSERT INTO notifications (user_id,ticket_id,message,sla_key)
-            SELECT ?,t.id,CONCAT(t.code, ' sắp hết hạn ', ?),CONCAT(?, ':', t.id, ':', ?, ':', UNIX_TIMESTAMP($due))
-            FROM tickets t WHERE $visible AND $open AND $due>=NOW()
+            SELECT ctx.recipient,t.id,CONCAT(t.code, ' sắp hết hạn ', ?),$key
+            FROM tickets t CROSS JOIN (SELECT ? AS recipient, ? AS kind) ctx
+            LEFT JOIN notifications existing ON existing.sla_key=$key
+            LEFT JOIN notifications legacy ON legacy.sla_key=$legacyKey
+            WHERE $visible AND $open AND $due>=NOW() AND existing.id IS NULL AND legacy.id IS NULL
             AND TIMESTAMPDIFF(SECOND,NOW(),$due)*4<TIMESTAMPDIFF(SECOND,t.created_at,$due)
-            ON DUPLICATE KEY UPDATE sla_key=VALUES(sla_key)",array_merge([(int)$actor['id'],$label,(int)$actor['id'],$type],$values));
+            ON DUPLICATE KEY UPDATE sla_key=VALUES(sla_key)",array_merge([$label,(int)$actor['id'],$type],$values));
     }
 }
 
@@ -204,19 +228,18 @@ function dashboard(array $actor): array
 {
     $range=input('days',$_GET)==='7' ? 7 : 30;
     $days=$range-1;
-    $where='t.created_at>=DATE_SUB(CURDATE(),INTERVAL ? DAY)';
-    $params=[$days];
-    if ($actor['role']==='agent') {
-        $where.=' AND t.assignee_id=?';
-        $params[]=(int)$actor['id'];
-    }
+    $scope=$actor['role']==='agent' ? 't.assignee_id=?' : '1=1';
+    $scopeParams=$actor['role']==='agent' ? [(int)$actor['id']] : [];
+    $period='t.created_at>=DATE_SUB(CURDATE(),INTERVAL ? DAY)';
+    $where=$period . ' AND ' . $scope;
+    $params=[$days,...$scopeParams];
     $stats=sql("SELECT
         COUNT(CASE WHEN t.status NOT IN ('resolved','closed') THEN 1 END) AS opened,
         COUNT(CASE WHEN t.status='new' THEN 1 END) AS fresh,
         COUNT(CASE WHEN " . OVERDUE . " THEN 1 END) AS overdue,
-        COUNT(CASE WHEN t.resolved_at>=CURDATE() THEN 1 END) AS today,
-        ROUND(AVG(r.stars),2) AS satisfaction
-        FROM tickets t LEFT JOIN ratings r ON r.ticket_id=t.id WHERE " . $where,$params)->fetch();
+        COUNT(CASE WHEN t.resolved_at>=CURDATE() AND t.resolved_at<CURDATE()+INTERVAL 1 DAY THEN 1 END) AS today,
+        ROUND(AVG(CASE WHEN $period THEN r.stars END),2) AS satisfaction
+        FROM tickets t LEFT JOIN ratings r ON r.ticket_id=t.id WHERE " . $scope,$params)->fetch();
     $statuses=sql('SELECT t.status,COUNT(*) FROM tickets t WHERE ' . $where . ' GROUP BY t.status',$params)->fetchAll(PDO::FETCH_KEY_PAIR);
     $categories=sql('SELECT c.name,COUNT(*) FROM tickets t JOIN categories c ON c.id=t.category_id WHERE ' . $where . ' GROUP BY c.id,c.name ORDER BY c.id',$params)->fetchAll(PDO::FETCH_KEY_PAIR);
     $recent=sql('SELECT t.id,t.code,t.title,t.status,t.updated_at FROM tickets t WHERE ' . $where . ' ORDER BY t.updated_at DESC,t.id DESC LIMIT 5',$params)->fetchAll();

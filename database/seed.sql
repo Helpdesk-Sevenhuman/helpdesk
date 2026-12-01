@@ -1,4 +1,3 @@
-USE helpdesk;
 START TRANSACTION;
 SET @demo_hash='$2y$10$xoSvW5CEdLKBoMUKJK.IrO7vL1n100zkoYdvsp2h/R7FC24i.E.1S';
 

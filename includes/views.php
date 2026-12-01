@@ -235,6 +235,7 @@ function profileView(array $actor, array $errors): void
       </section>
       <section class="panel profile-security" aria-labelledby="profile-security">
         <h2 id="profile-security">Bảo mật tài khoản</h2>
+        <?php if ($actor['has_password']): ?>
         <form method="post" class="form-stack">
           <?= csrfField() ?>
           <?php authPasswordField('current','Mật khẩu hiện tại',$errors,'current-password'); ?>
@@ -242,6 +243,9 @@ function profileView(array $actor, array $errors): void
           <?php authPasswordField('confirm','Xác nhận mật khẩu',$errors,'new-password'); ?>
           <div class="profile-actions"><button class="btn btn-outline-secondary" type="submit"><?= uiIcon('lock') ?> Đổi mật khẩu</button></div>
         </form>
+        <?php else: ?>
+        <p>Tài khoản này đăng nhập bằng Google. Bạn có thể quản lý mật khẩu trong tài khoản Google của mình.</p>
+        <?php endif; ?>
       </section>
     </div>
     <?php

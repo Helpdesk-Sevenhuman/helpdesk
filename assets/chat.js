@@ -140,7 +140,7 @@
       if (!response.ok || typeof result.reply !== 'string') {
         throw new Error(result.error || 'Không nhận được câu trả lời.');
       }
-      previous = question;
+      previous = result.retain_context === false ? '' : question;
       appendReply(result.reply, result.mode, result.action);
       if (panel.dataset.model === 'enabled' && result.mode === 'fallback') {
         setFeedback('Đang dùng hướng dẫn có sẵn của Helpdesk.');

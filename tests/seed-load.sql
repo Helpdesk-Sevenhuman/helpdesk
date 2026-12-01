@@ -1,5 +1,3 @@
-USE helpdesk;
-
 CREATE TEMPORARY TABLE load_digits (n INT UNSIGNED PRIMARY KEY);
 INSERT INTO load_digits VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9);
 

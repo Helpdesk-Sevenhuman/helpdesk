@@ -1,8 +1,6 @@
 <?php
 declare(strict_types=1);
 
-const GOOGLE_ONLY_PASSWORD = '!google-only';
-
 function accountFields(bool $requiresPassword = true): array
 {
     $name = posted('full_name');
@@ -21,14 +19,14 @@ function accountFields(bool $requiresPassword = true): array
 
 function nameErrors(string $name): array
 {
-    return $name === '' || mb_strlen($name) > 100
+    return $name === '' || !mb_check_encoding($name,'UTF-8') || mb_strlen($name) > 100
         ? ['full_name'=>'Nhập họ tên từ 1 đến 100 ký tự.']
         : [];
 }
 
 function passwordErrors(string $password): array
 {
-    return mb_strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")
+    return !mb_check_encoding($password,'UTF-8') || mb_strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")
         ? ['password'=>'Mật khẩu phải có ít nhất 8 ký tự và tối đa 72 byte.']
         : [];
 }
@@ -75,7 +73,10 @@ function authPost(string $page, array &$view): void
         if (posted('action') === 'google') {
             googleLogin();
         }
-        $account = sql('SELECT id,password_hash,role,is_active FROM users WHERE email=?', [mb_strtolower(posted('email'))])->fetch();
+        $email = posted('email');
+        $account = mb_check_encoding($email,'UTF-8')
+            ? sql('SELECT id,password_hash,role,is_active FROM users WHERE email=?', [mb_strtolower($email)])->fetch()
+            : false;
         $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
         $hash = $account['password_hash'] ?? GOOGLE_ONLY_PASSWORD;
         if ($hash === GOOGLE_ONLY_PASSWORD) {
@@ -133,6 +134,7 @@ function authPost(string $page, array &$view): void
     }
     $current = is_string($_POST['current'] ?? null) ? $_POST['current'] : '';
     $hash = sql('SELECT password_hash FROM users WHERE id=?', [(int)$actor['id']])->fetchColumn();
+    validate($hash !== GOOGLE_ONLY_PASSWORD ? [] : ['current'=>'Tài khoản này đăng nhập bằng Google.']);
     validate(password_verify($current,$hash) ? [] : ['current'=>'Mật khẩu hiện tại không đúng.']);
     sql('UPDATE users SET password_hash=?,reset_token=NULL,reset_expires=NULL WHERE id=?', [password_hash(checkedPassword(),PASSWORD_DEFAULT),(int)$actor['id']]);
     flash('Đã đổi mật khẩu.');

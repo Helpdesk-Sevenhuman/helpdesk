@@ -106,12 +106,14 @@ function chatStyle(string $folded): string
 function chatTone(string $reply, string $style): string
 {
     if ($style === 'anh' || $style === 'chị') {
-        $reply = strtr($reply, ['Bạn'=>$style, 'bạn'=>$style, 'Mình'=>'em', 'mình'=>'em']);
+        $address = $style === 'anh' ? 'Anh' : 'Chị';
+        $reply = strtr($reply, ['Bạn'=>$address, 'bạn'=>$style, 'Mình'=>'Em', 'mình'=>'em']);
         return 'Dạ, ' . mb_strtolower(mb_substr($reply, 0, 1)) . mb_substr($reply, 1);
     }
     return match ($style) {
-        'formal'=>strtr($reply, ['mình'=>'trợ lý Helpdesk']),
-        'casual'=>str_ends_with($reply, '.') ? substr($reply, 0, -1) . ' nhé.' : $reply,
+        'formal'=>strtr($reply, ['Mình'=>'Trợ lý Helpdesk', 'mình'=>'trợ lý Helpdesk']),
+        'casual'=>str_ends_with($reply, '.') && !str_ends_with($reply, ' nhé.')
+            ? substr($reply, 0, -1) . ' nhé.' : $reply,
         default=>$reply,
     };
 }
@@ -126,7 +128,7 @@ function chatLink(string $page, array $params = []): array
     ];
 }
 
-function chatTicketReply(string $code, int $customerId): array
+function chatTicketReply(string $code, int $customerId, string $style = 'neutral'): array
 {
     $record = sql('SELECT t.id,t.code,t.status,t.assignee_id,t.first_response_at,t.sla_response_due,
         t.sla_resolve_due,u.full_name AS assignee,
@@ -135,7 +137,7 @@ function chatTicketReply(string $code, int $customerId): array
         FROM tickets t LEFT JOIN users u ON u.id=t.assignee_id
         WHERE t.code=? AND t.customer_id=?', [$code, $customerId])->fetch();
     if (!$record) {
-        return ['reply'=>'Mình chưa thấy mã này trong Ticket của tôi. Bạn kiểm tra lại mã HD hoặc mở danh sách để tìm theo tiêu đề nhé.',
+        return ['reply'=>chatTone('Mình chưa thấy mã này trong Ticket của tôi. Bạn kiểm tra lại mã HD hoặc mở danh sách để tìm theo tiêu đề nhé.', $style),
             'action'=>chatLink('tickets')];
     }
     $status = customerTicketStatus($record);
@@ -165,8 +167,8 @@ function chatTicketSummary(int $customerId): array
 
 function chatContainsSecret(string $message): bool
 {
-    return preg_match('/\b(otp|ma xac minh|mat khau|password|api key) (cua (toi|minh|tui) )?la \w+/', chatFold($message))
-        || preg_match('/(?:mật khẩu|mat khau|otp|mã xác minh|password|api key)\s*[:=]\s*\S+/iu', $message)
+    return preg_match('/\b(otp|ma xac minh|mat khau|password|api key) (?:(?:moi|cu|hien tai) )?(?:cua (?:toi|minh|tui|em|anh|chi) )?la (?!gi\b|nhu the nao\b)\w+/', chatFold($message))
+        || preg_match('/(?:mật khẩu|mat khau|otp|mã xác minh|password|api key)[^\S\r\n]*(?:(?:mới|moi|cũ|cu|hiện tại|hien tai)\s+)?(?:(?:của|cua)\s+(?:tôi|toi|mình|minh|tui|em|anh|chị|chi)\s*)?(?:(?:là|la)\s*)?[:=]\s*\S+/iu', $message)
         || preg_match('/\b(?:sk-[a-z0-9_-]{12,}|\d{13,19})\b/i', $message);
 }
 
@@ -176,15 +178,16 @@ function helpdeskChatReply(string $message, string $previous, int $customerId, s
     $style = chatStyle($folded);
     if (chatContainsSecret($message)) {
         return ['reply'=>'Đừng gửi mật khẩu, OTP hay khóa API trong chat. Bạn có thể mô tả vấn đề sau khi đã bỏ thông tin nhạy cảm.',
-            'action'=>chatLink('profile'), 'mode'=>'guide'];
+            'action'=>chatLink('profile'), 'mode'=>'guide', 'retain_context'=>false];
     }
+    $previous = chatContainsSecret($previous) ? '' : $previous;
     $lookup = preg_match('/\bHD\s*[-–]?\s*(\d{1,9})\b/iu', $message, $code);
     if (!$lookup && preg_match('/\b(no|do|nay|ay)\b/', $folded)
         && preg_match('/\b(cho|phan hoi|xu ly|xong|han|bao lau|trang thai|tien do)\b/', $folded)) {
         $lookup = preg_match('/\bHD\s*[-–]?\s*(\d{1,9})\b/iu', $previous, $code);
     }
     if ($lookup) {
-        return chatTicketReply(sprintf('HD-%06d', (int)$code[1]), $customerId) + ['mode'=>'ticket'];
+        return chatTicketReply(sprintf('HD-%06d', (int)$code[1]), $customerId, $style) + ['mode'=>'ticket'];
     }
     if (preg_match('/\b((bao nhieu|may) (ticket|yeu cau)|co (ticket|yeu cau) nao)\b/', $folded)) {
         $summary = chatTicketSummary($customerId);

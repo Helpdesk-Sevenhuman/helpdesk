@@ -44,7 +44,10 @@ try {
         fail(404,'Không tìm thấy trang.');
     }
     if (!in_array($page,$guest,true)) {
-        $actor=requireRole(...($access[$page]??[]));
+        $actor=requireRole();
+        if (isset($access[$page]) && !in_array($actor['role'],$access[$page],true)) {
+            fail(403,'Không có quyền truy cập');
+        }
     } elseif ($page!=='reset' && ($known=user())) {
         go(landing($known['role']));
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 const STATUSES = ['new'=>'Mới','in_progress'=>'Đang xử lý','waiting'=>'Chờ phản hồi','resolved'=>'Đã giải quyết','closed'=>'Đã đóng'];
 const ROLES = ['customer'=>'Khách hàng','agent'=>'Nhân viên hỗ trợ','lead'=>'Trưởng nhóm','admin'=>'Quản trị viên'];
 const REMEMBER_LOGIN_SECONDS = 7 * 24 * 60 * 60;
+const GOOGLE_ONLY_PASSWORD = '!google-only';
 
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 ini_set('display_errors', '0');
@@ -185,6 +186,7 @@ function user(): ?array
         $account = null;
     }
     if ($account) {
+        $account['has_password'] = $account['password_hash'] !== GOOGLE_ONLY_PASSWORD;
         unset($account['password_hash']);
         $_SESSION['seen'] = $now;
     } else {

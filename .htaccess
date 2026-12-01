@@ -1,5 +1,6 @@
 Options -Indexes
-<FilesMatch "^(composer\.(json|lock)|README\.md|SRS_Helpdesk\.docx)$">
+RedirectMatch 403 "(?i)(^|/)\.git(?:/|$)"
+<FilesMatch "(?i)^(\.git.*|composer\.(json|lock)|README\.md|SRS_Helpdesk\.docx|BAO_CAO_KIEM_THU_VA_LOI\.md)$">
     Require all denied
 </FilesMatch>
 <IfModule php_module>

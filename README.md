@@ -40,7 +40,7 @@ Nếu dùng ZIP, [tải mã nguồn từ GitHub](https://github.com/Helpdesk-Sev
 
 ### 3. Nhập dữ liệu bằng phpMyAdmin
 
-Ở trang máy chủ của phpMyAdmin, chọn **Nhập (Import)**. Nhập lần lượt các tệp dưới đây, chọn định dạng **SQL** và bảng mã **UTF-8** khi được hỏi.
+Ở trang máy chủ của phpMyAdmin, chọn **Nhập (Import)** để chạy `database.sql`. Sau đó, bấm chọn **helpdesk** trong cột bên trái rồi mới nhập `seed.sql` và `demo-guest.sql` từ tab **Nhập** của database đó. Chọn định dạng **SQL** và bảng mã **UTF-8** khi được hỏi.
 
 | Thứ tự | Tệp | Kết quả |
 |---|---|---|
@@ -49,6 +49,8 @@ Nếu dùng ZIP, [tải mã nguồn từ GitHub](https://github.com/Helpdesk-Sev
 | 3 | [demo-guest.sql](database/demo-guest.sql) | Tùy chọn. Thêm tài khoản `guest@helpdesk.test`. |
 
 Sau khi nhập, chọn **helpdesk → tickets → Duyệt**. Nếu cần đưa dữ liệu cũ sang máy mới, nhập bản sao lưu của cơ sở dữ liệu đó và cấu hình tên database ở bước 4. Các tệp cài đặt ở trên dành cho database mới.
+
+`seed.sql`, `demo-guest.sql` và `tests/seed-load.sql` dùng cơ sở dữ liệu bạn đã chọn. Khi nạp dữ liệu kiểm thử, chọn đúng database riêng trong phpMyAdmin trước khi chạy các tệp này.
 
 ### 4. Mở Helpdesk và chọn cổng
 

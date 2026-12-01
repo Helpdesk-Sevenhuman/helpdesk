@@ -62,6 +62,7 @@ function toggleForm(int $id, bool $isActive, string $label, string $icon): void
 function usersView(array $actor, array $errors): void
 {
     $q=input('q',$_GET);
+    $q=mb_check_encoding($q,'UTF-8') ? $q : '';
     $role=input('role',$_GET);
     $where=['1=1'];
     $args=[];

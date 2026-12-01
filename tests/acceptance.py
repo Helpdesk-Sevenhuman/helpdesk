@@ -1,6 +1,7 @@
 import argparse
 import concurrent.futures
 import http.cookiejar
+import io
 import json
 import re
 import secrets
@@ -8,9 +9,11 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 
 PASSWORD = "HelpdeskDemo2026!"
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class RedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -101,6 +104,9 @@ def run(base, performance=False):
     response("US05 guest redirected", guest.request("?page=users"), 303)
     response("NFR1 POST without CSRF", guest.request("?page=login", {}), 403)
     response("US02 register", guest.post("?page=register", customer_info), 303)
+    response("Registration rejects invalid UTF-8 in name", guest.post("?page=register", {
+        **customer_info, "full_name": b"Test \xff\xfe",
+    }), 422, "Nhập họ tên")
     response("US02 duplicate email", guest.post("?page=register", customer_info), 422, "Email đã được sử dụng")
     response("US03 invalid password", guest.login(customer_email, "incorrect"), 422, "Email hoặc mật khẩu không đúng")
     for client, email, home in (
@@ -111,7 +117,9 @@ def run(base, performance=False):
         headers, _ = response(f"US03 login {email}", client.login(email), 303)
         check(f"US03 correct landing {home}", f"page={home}" in headers["Location"])
 
-    response("US05 staff admin access blocked for Customer", customer.request("?page=users"), 403)
+    _, denied = response("US05 staff admin access blocked for Customer", customer.request("?page=users"), 403)
+    check("Forbidden page returns to the Customer home",
+        re.search(rb'href="[^"]*\?page=tickets">Quay v', denied) is not None)
     _, settings = response("Daily dispatch schedule is visible to Admin", admin.request("?page=users"), 200, "07:00 đến 21:00")
     dispatch_was_enabled = b'name="enabled" value="0"' in settings
     response("Lead cannot change auto dispatch", lead.post("?page=users", {"action": "team_dispatch", "enabled": "0"}, form="?page=dashboard"), 403)
@@ -130,6 +138,11 @@ def run(base, performance=False):
     response("US06 lock user", admin.post("?page=users", {"action": "active", "id": user_id, "active": "0"}), 303)
     response("US06 locked user denied", Browser(base).login(account), 422, "Tài khoản đã bị khóa")
     response("US06 Admin cannot lock self", admin.post("?page=users", {"action": "active", "id": "1", "active": "0"}), 422)
+    response("User activation reports a missing record", admin.post("?page=users", {"action": "active", "id": "0", "active": "1"}), 404)
+    response("Category activation reports a missing record", admin.post("?page=categories", {"action": "active", "id": "0", "active": "1"}), 404)
+    response("Category edit reports a missing record", admin.post("?page=categories", {
+        "action": "save", "id": "4294967295", "name": "Danh mục kiểm thử",
+    }), 404)
     category = f"Danh mục {suffix}"
     response("US07 new category", admin.post("?page=categories", {"action": "save", "name": category}), 303)
     response("US07 active category in new ticket form", customer.request("?page=new"), 200, category)
@@ -142,8 +155,17 @@ def run(base, performance=False):
     response("US07 deleted category removed from ticket filter", customer.request("?page=tickets"), 200, excludes=category)
     create = {"title": f"Máy in kiểm thử {suffix}", "description": "Thiết bị báo lỗi khi in.", "category_id": "1", "priority_id": "1"}
     response("US08 input validation", customer.post("?page=new", {**create, "title": ""}), 422, create["description"])
+    response("Ticket rejects invalid UTF-8", customer.post("?page=new", {
+        **create, "title": b"Title \xff", "description": b"Description \xfe",
+    }), 422, "Nhập mô tả hợp lệ")
     response("US09 rejects unsupported file", customer.post("?page=new", create, [("evidence.csv", b"demo evidence")]), 422, "evidence.csv")
-    headers, _ = response("US08 creates ticket with attachment", customer.post("?page=new", create, [("evidence.txt", b"demo evidence")]), 303)
+    word_file = io.BytesIO()
+    with zipfile.ZipFile(word_file, "w") as package:
+        package.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        package.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>')
+    headers, _ = response("US08 creates ticket with attachments", customer.post("?page=new", create, [
+        ("evidence.txt", b"demo evidence"), ("document.docx", word_file.getvalue()), ("a" * 260 + ".txt", b"long name"),
+    ]), 303)
     ticket = headers["Location"]
     response("US07 Admin cannot delete a used category", admin.post("?page=categories&delete=1", {"action": "delete", "id": "1"}), 422, "Hãy dùng Ẩn")
     _, details = response("US11 ticket details and initial audit entry", customer.request(ticket), 200, "Tạo ticket")
@@ -164,10 +186,20 @@ def run(base, performance=False):
     response("Chat refuses rapid repeated requests",
         customer.post("?page=assistant", {"message": code}, form=ticket), 429)
     _, unauthorized_chat = response("Chat does not disclose another customer's ticket",
-        stranger.post("?page=assistant", {"message": code}, form="?page=tickets"), 200, excludes=code)
+        stranger.post("?page=assistant", {"message": f"Xin hỏi mã {code}"}, form="?page=tickets"),
+        200, "Trợ lý Helpdesk chưa thấy mã này", excludes=code)
     check("Chat offers only the ticket list for an inaccessible ticket",
         json.loads(unauthorized_chat)["action"]["url"].endswith("?page=tickets"))
-    attachment = re.search(rb'href="([^"]*/index\.php\?page=download&amp;id=\d+)"', details).group(1).decode().replace("&amp;", "&")
+    attachments = [match.decode().replace("&amp;", "&") for match in
+        re.findall(rb'href="([^"]*/index\.php\?page=download&amp;id=\d+)"', details)]
+    attachment, word_attachment, long_attachment = attachments
+    word_headers, _ = response("Word attachment downloads", customer.request(word_attachment), 200)
+    check("Word attachment has its canonical MIME type", word_headers.get_content_type() == DOCX_MIME)
+    long_headers, _ = response("Long filename attachment downloads", customer.request(long_attachment), 200, "long name")
+    long_name = urllib.parse.unquote(long_headers["Content-Disposition"].split("UTF-8''", 1)[1])
+    check("Long filename keeps its extension within 255 characters", long_name.endswith(".txt") and len(long_name) == 255)
+    response("Date filtering accepts the maximum inclusive date",
+        customer.request(f"?page=tickets&q={code}&to=9999-12-31"), 200, create["title"])
     response("US09 authorized download", customer.request(attachment), 200, "demo evidence")
     response("US09 another Customer cannot download", stranger.request(attachment), 403)
     response("US09 guest cannot download", guest.request(attachment), 303)
@@ -201,7 +233,11 @@ def run(base, performance=False):
     response("US22 resolved ticket shows SLA result", customer.request(ticket), 200, "Đạt SLA")
     response("US16 Customer reopens resolved ticket", customer.post(ticket, {"action": "status", "status": "in_progress", "note": "Lỗi còn xảy ra."}), 303)
     response("US14 resolves reopened ticket", agent.post(ticket, resolve), 303)
-    response("US16 Customer confirms closure", customer.post(ticket, {"action": "status", "status": "closed"}), 303)
+    response("US16 Customer confirms closure", customer.post(ticket, {
+        "action": "status", "status": "closed", "note": "Nội dung nhập nhầm khi đóng",
+    }), 303)
+    response("Closure does not publish a reopening note", customer.request(ticket), 200,
+        excludes="Nội dung nhập nhầm khi đóng")
     response("US12 closed ticket rejects new comments", customer.post(ticket, {"action": "comment", "body": "Cập nhật"}), 403)
     response("US25 rating", customer.post(ticket, {"action": "rate", "stars": 5, "rating_comment": "Cảm ơn."}), 303)
     response("US25 duplicate rating", customer.post(ticket, {"action": "rate", "stars": 4}), 409)
