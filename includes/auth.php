@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+const GOOGLE_ONLY_PASSWORD = '!google-only';
+
 function accountFields(bool $requiresPassword = true): array
 {
     $name = posted('full_name');
@@ -75,16 +77,19 @@ function authPost(string $page, array &$view): void
         }
         $account = sql('SELECT id,password_hash,role,is_active FROM users WHERE email=?', [mb_strtolower(posted('email'))])->fetch();
         $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $hash = $account['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+        $hash = $account['password_hash'] ?? GOOGLE_ONLY_PASSWORD;
+        if ($hash === GOOGLE_ONLY_PASSWORD) {
+            $hash = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+        }
         $ok = password_verify($password, $hash);
-        validate($account && $ok ? [] : ['login'=>'Email hoặc mật khẩu không đúng']);
+        validate($account && $account['password_hash'] !== GOOGLE_ONLY_PASSWORD && $ok
+            ? [] : ['login'=>'Email hoặc mật khẩu không đúng']);
         validate($account['is_active'] ? [] : ['login'=>'Tài khoản đã bị khóa']);
         signIn($account);
     }
     if ($page === 'logout') {
         $_SESSION = [];
-        $cookie = session_get_cookie_params();
-        setcookie(session_name(), '', ['expires'=>1,'path'=>$cookie['path'],'secure'=>$cookie['secure'],'httponly'=>true,'samesite'=>'Lax']);
+        writeSessionCookie('', 1);
         session_destroy();
         go('login');
     }
@@ -92,7 +97,8 @@ function authPost(string $page, array &$view): void
         $email = mb_strtolower(posted('email'));
         validate(filter_var($email, FILTER_VALIDATE_EMAIL) ? [] : ['email'=>'Nhập email hợp lệ.']);
         $token = bin2hex(random_bytes(32));
-        $changed = sql('UPDATE users SET reset_token=?, reset_expires=DATE_ADD(NOW(),INTERVAL 30 MINUTE) WHERE email=? AND is_active=1', [hash('sha256',$token),$email])->rowCount();
+        $changed = sql('UPDATE users SET reset_token=?, reset_expires=DATE_ADD(NOW(),INTERVAL 30 MINUTE) WHERE email=? AND is_active=1 AND password_hash<>?',
+            [hash('sha256',$token),$email,GOOGLE_ONLY_PASSWORD])->rowCount();
         if ($changed && $config['demo']) {
             $view['reset_link'] = url('reset',['token'=>$token]);
         }
@@ -104,7 +110,8 @@ function authPost(string $page, array &$view): void
         if (!validReset($token)) {
             fail(400,'Liên kết không còn hiệu lực');
         }
-        $changed = sql('UPDATE users SET password_hash=?,reset_token=NULL,reset_expires=NULL WHERE reset_token=? AND reset_expires>NOW() AND is_active=1', [password_hash(checkedPassword(),PASSWORD_DEFAULT),hash('sha256',$token)])->rowCount();
+        $changed = sql('UPDATE users SET password_hash=?,reset_token=NULL,reset_expires=NULL WHERE reset_token=? AND reset_expires>NOW() AND is_active=1 AND password_hash<>?',
+            [password_hash(checkedPassword(),PASSWORD_DEFAULT),hash('sha256',$token),GOOGLE_ONLY_PASSWORD])->rowCount();
         if (!$changed) {
             fail(400,'Liên kết không còn hiệu lực');
         }
@@ -135,7 +142,13 @@ function authPost(string $page, array &$view): void
 function signIn(array $account): never
 {
     session_regenerate_id(true);
-    $_SESSION = ['uid'=>(int)$account['id'],'seen'=>time()];
+    $now = time();
+    $_SESSION = ['uid'=>(int)$account['id'],'seen'=>$now];
+    if (posted('remember') === '1') {
+        $_SESSION['remember_until'] = $now + REMEMBER_LOGIN_SECONDS;
+        $_SESSION['remember_password'] = hash('sha256', $account['password_hash']);
+        writeSessionCookie(session_id(), $_SESSION['remember_until']);
+    }
     go(landing($account['role']));
 }
 
@@ -208,5 +221,6 @@ function showAvatar(int $accountId): never
 function validReset(string $token): bool
 {
     return preg_match('/\A[a-f0-9]{64}\z/D',$token) === 1 &&
-        (bool)sql('SELECT id FROM users WHERE reset_token=? AND reset_expires>NOW() AND is_active=1', [hash('sha256',$token)])->fetchColumn();
+        (bool)sql('SELECT id FROM users WHERE reset_token=? AND reset_expires>NOW() AND is_active=1 AND password_hash<>?',
+            [hash('sha256',$token),GOOGLE_ONLY_PASSWORD])->fetchColumn();
 }

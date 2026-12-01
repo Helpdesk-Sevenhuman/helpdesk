@@ -14,15 +14,24 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
   <title><?= h($title) ?> · Helpdesk</title>
-  <link rel="icon" type="image/svg+xml" href="<?= h(basePath()) ?>/assets/helpdesk-hd.svg">
+  <link rel="icon" type="image/svg+xml" href="<?= h(assetUrl('helpdesk-hd.svg')) ?>">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
   <link rel="stylesheet" href="<?= h(basePath()) ?>/assets/app.css">
-  <link rel="stylesheet" href="<?= h(basePath()) ?>/assets/glass.css">
+  <link rel="stylesheet" href="<?= h(assetUrl('glass.css')) ?>">
 </head>
 <body class="glass-ui<?= $glassUi ? '' : ' glass-auth' ?><?= $splitAuth ? ' auth-split' : '' ?>">
-<div class="glass-orbit" aria-hidden="true"></div>
+<div class="glass-orbit" aria-hidden="true" style="--background-offset: -<?= (int)(fmod(microtime(true),15)*1000) ?>ms"></div>
 <a class="skip" href="#main-content">Bỏ qua đến nội dung</a>
 <?php if ($glassUi): ?>
+<dialog id="mobile-sidebar" class="mobile-sidebar" aria-labelledby="mobile-sidebar-title">
+  <div class="mobile-sidebar-header">
+    <strong id="mobile-sidebar-title">Helpdesk</strong>
+    <form method="dialog">
+      <button type="submit" class="mobile-sidebar-close" aria-label="Đóng điều hướng" autofocus><?= uiIcon('cancel') ?></button>
+    </form>
+  </div>
+  <div class="mobile-sidebar-links"></div>
+</dialog>
 <div class="glass-frame">
   <aside class="glass-sidebar">
     <span class="glass-sidebar-light" aria-hidden="true"></span>
@@ -30,7 +39,7 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
       <?php brandLink(landing($actor['role'])); ?>
       <button class="glass-sidebar-toggle" type="button" aria-controls="glass-sidebar-nav" aria-expanded="true" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên" hidden>
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
-        <img class="brand-mark" src="<?= h(basePath()) ?>/assets/helpdesk-hd.svg" width="28" height="28" alt="">
+        <img class="brand-mark" src="<?= h(assetUrl('helpdesk-hd.svg')) ?>" width="28" height="28" alt="">
       </button>
     </div>
     <nav id="glass-sidebar-nav" class="glass-nav" aria-label="Điều hướng chính">
@@ -51,7 +60,12 @@ $workspaceLinks = array_diff_key($navigation,$adminLinks);
 <header class="topbar">
   <div class="shell topbar-inner">
     <?php if ($glassUi): ?>
-      <span class="glass-location"><?= h(ROLES[$actor['role']]) ?></span>
+      <button class="mobile-menu-toggle" type="button" aria-controls="mobile-sidebar" aria-expanded="false" aria-haspopup="dialog" aria-label="Mở điều hướng" hidden>
+        <img class="brand-mark" src="<?= h(assetUrl('helpdesk-hd.svg')) ?>" width="34" height="34" alt="">
+      </button>
+      <?php if ($actor['role']!=='customer'): ?>
+        <span class="glass-location"><?= h(ROLES[$actor['role']]) ?></span>
+      <?php endif; ?>
       <?php if ($page==='dashboard'): ?>
       <form class="glass-search" method="get" action="<?= h(basePath()) ?>/index.php">
         <input type="hidden" name="page" value="all">

@@ -111,6 +111,11 @@ def run(base, performance=False):
         check(f"US03 correct landing {home}", f"page={home}" in headers["Location"])
 
     response("US05 staff admin access blocked for Customer", customer.request("?page=users"), 403)
+    _, settings = response("Daily dispatch schedule is visible to Admin", admin.request("?page=users"), 200, "07:00 đến 21:00")
+    dispatch_was_enabled = b'name="enabled" value="0"' in settings
+    response("Lead cannot change auto dispatch", lead.post("?page=users", {"action": "team_dispatch", "enabled": "0"}, form="?page=dashboard"), 403)
+    response("Admin can pause auto dispatch", admin.post("?page=users", {"action": "team_dispatch", "enabled": "0"}), 303)
+    response("Auto dispatch pause is shown", admin.request("?page=users"), 200, "Đã tạm dừng")
     response("US10 empty ticket list", customer.request("?page=tickets"), 200, "Bạn chưa có yêu cầu nào")
     response("US06 user search", admin.request("?page=users&q=agent&role=agent"), 200, "agent1@helpdesk.test")
     account = f"staff-{suffix}@helpdesk.test"
@@ -127,12 +132,22 @@ def run(base, performance=False):
     category = f"Danh mục {suffix}"
     response("US07 new category", admin.post("?page=categories", {"action": "save", "name": category}), 303)
     response("US07 active category in new ticket form", customer.request("?page=new"), 200, category)
+    _, category_page = response("US07 category is listed", admin.request("?page=categories"), 200, category)
+    delete_link = rf'page=categories&amp;delete=(\d+)" aria-label="Xóa danh mục {re.escape(category)}'
+    category_id = re.search(delete_link.encode(), category_page).group(1).decode()
+    delete_category = {"action": "delete", "id": category_id}
+    response("US07 customer cannot delete a category", customer.post("?page=categories", delete_category, form="?page=new"), 403)
+    response("US07 Admin deletes unused category", admin.post(f"?page=categories&delete={category_id}", delete_category), 303)
+    response("US07 deleted category removed from ticket filter", customer.request("?page=tickets"), 200, excludes=category)
     create = {"title": f"Máy in kiểm thử {suffix}", "description": "Thiết bị báo lỗi khi in.", "category_id": "1", "priority_id": "1"}
     response("US08 input validation", customer.post("?page=new", {**create, "title": ""}), 422, create["description"])
     response("US09 rejects unsupported file", customer.post("?page=new", create, [("evidence.csv", b"demo evidence")]), 422, "evidence.csv")
     headers, _ = response("US08 creates ticket with attachment", customer.post("?page=new", create, [("evidence.txt", b"demo evidence")]), 303)
     ticket = headers["Location"]
+    response("US07 Admin cannot delete a used category", admin.post("?page=categories&delete=1", {"action": "delete", "id": "1"}), 422, "Hãy dùng Ẩn")
     _, details = response("US11 ticket details and initial audit entry", customer.request(ticket), 200, "Tạo ticket")
+    check("Customer sees progress, pending assignment and response deadline", all(
+        label.encode() in details for label in ("Tiến độ yêu cầu", "Chưa giao", "Hạn phản hồi đầu tiên (SLA)")))
     code = re.search(rb"HD-\d{6}", details).group().decode()
     attachment = re.search(rb'href="([^"]*/index\.php\?page=download&amp;id=\d+)"', details).group(1).decode().replace("&amp;", "&")
     response("US09 authorized download", customer.request(attachment), 200, "demo evidence")
@@ -146,6 +161,9 @@ def run(base, performance=False):
     agent_id = re.search(rb'<option value="(\d+)">Tr\xe1\xba\xa7n Anh Chi', assignment).group(1).decode()
     response("US17 Lead assigns ticket", lead.post(ticket, {"action": "assign", "assignee_id": agent_id}), 303)
     response("US23 assigned Agent notified", agent.request("?page=notifications"), 200, f"Bạn được giao {code}")
+    response("Customer sees assignment notification", customer.request("?page=notifications"), 200, f"Yêu cầu {code} đã có người xử lý.")
+    response("Other Customer cannot see assignment notification", stranger.request("?page=notifications"), 200, excludes=f"Yêu cầu {code} đã có người xử lý.")
+    response("Assigned agent name is shown to customer", customer.request(ticket), 200, "Trần Anh Chi")
     response("US05 other Agent cannot view assigned ticket", agent2.request(ticket), 403)
     response("US14 invalid new-to-closed transition", agent.post(ticket, {"action": "status", "status": "closed"}), 403)
     response("US14 Agent begins work", agent.post(ticket, {"action": "status", "status": "in_progress"}), 303)
@@ -153,11 +171,15 @@ def run(base, performance=False):
     response("US13 internal note visible to staff", lead.request(ticket), 200, "Nội dung nội bộ QA")
     response("US13 internal note hidden from Customer", customer.request(ticket), 200, excludes="Nội dung nội bộ QA")
     response("US14 waiting transition with question", agent.post(ticket, {"action": "status", "status": "waiting", "note": "Bạn đã thử lại chưa?"}), 303)
+    response("Customer sees reply prompt", customer.request(ticket), 200, 'href="#ticket-reply"')
+    response("Customer knows more information is needed", customer.request("?page=notifications"), 200, f"Yêu cầu {code} cần bạn bổ sung thông tin.")
     response("US12 Customer public reply", customer.post(ticket, {"action": "comment", "body": "<b>Đã thử lại</b>"}), 303)
     response("US12 escaped public reply", agent.request(ticket), 200, "&lt;b&gt;Đã thử lại&lt;/b&gt;", "<b>Đã thử lại</b>")
     response("US14 solution note required", agent.post(ticket, {"action": "status", "status": "resolved"}), 422, "Bắt buộc nhập giải pháp")
     resolve = {"action": "status", "status": "resolved", "note": "Đã cập nhật trình điều khiển."}
     response("US14 resolves ticket", agent.post(ticket, resolve), 303)
+    response("Customer can go to resolution confirmation", customer.request(ticket), 200, 'href="#ticket-status"')
+    response("Customer sees solution notification", customer.request("?page=notifications"), 200, f"Yêu cầu {code} đã có giải pháp.")
     response("US22 resolved ticket shows SLA result", customer.request(ticket), 200, "Đạt SLA")
     response("US16 Customer reopens resolved ticket", customer.post(ticket, {"action": "status", "status": "in_progress", "note": "Lỗi còn xảy ra."}), 303)
     response("US14 resolves reopened ticket", agent.post(ticket, resolve), 303)
@@ -183,6 +205,11 @@ def run(base, performance=False):
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
         outcomes = list(executor.map(lambda pair: pair[0].request(unassigned, {"csrf": pair[1], "action": "claim"}), tokens))
     check("US18 competing Agent claims have one winner", sorted(item[0] for item in outcomes) == [303, 409])
+    _, claim_details = response("Customer sees claimed ticket", customer.request(unassigned), 200, "Đã có người xử lý")
+    claimed_code = re.search(rb'class="eyebrow">(HD-\d{6})</div>', claim_details).group(1).decode()
+    _, claim_notices = response("Customer is notified after an Agent claims", customer.request("?page=notifications"), 200, f"Yêu cầu {claimed_code} đã có người xử lý.")
+    check("Competing claims create one Customer notification", claim_notices.split(b'<main', 1)[1].count(
+        f"Yêu cầu {claimed_code} đã có người xử lý.".encode()) == 1)
 
     _, reset = response("US04 request demo reset link", guest.post("?page=forgot", {"email": customer_email}), 200, "Mở liên kết")
     link = re.search(rb'href="([^"]*/index\.php\?page=reset&amp;token=[a-f0-9]+)"', reset).group(1).decode().replace("&amp;", "&")
@@ -191,6 +218,9 @@ def run(base, performance=False):
     response("US04 change password from profile", customer.post("?page=profile", {"current": PASSWORD, "password": PASSWORD, "confirm": PASSWORD}), 303)
     response("US03 logout", customer.post("?page=logout", {}, form="?page=profile"), 303)
     response("US03 logged out session denied", customer.request("?page=tickets"), 303)
+    if dispatch_was_enabled:
+        response("Admin can enable team dispatch again", admin.post("?page=users", {"action": "team_dispatch", "enabled": "1"}), 303)
+        response("Auto dispatch is shown as enabled", admin.request("?page=users"), 200, "Đang bật")
     if performance:
         start = time.monotonic()
         result = lead.request("?page=all")

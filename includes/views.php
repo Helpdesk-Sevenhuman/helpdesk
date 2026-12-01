@@ -10,7 +10,7 @@ function brandLink(string $page): void
 {
     ?>
     <a class="brand" href="<?= h(url($page)) ?>">
-      <img class="brand-mark" src="<?= h(basePath()) ?>/assets/helpdesk-hd.svg" width="38" height="38" alt="">
+      <img class="brand-mark" src="<?= h(assetUrl('helpdesk-hd.svg')) ?>" width="38" height="38" alt="">
       <span>Helpdesk</span>
     </a>
     <?php
@@ -57,6 +57,7 @@ function uiIcon(string $name, string $class = 'action-icon'): string
         'filter' => '<path d="M4 7h16M7 12h10m-7 5h4"/>',
         'reset' => '<path d="M4 11a8 8 0 1 1 2 6m-2-6V5m0 6h6"/>',
         'edit' => '<path d="m14.5 5.5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11z"/>',
+        'delete' => '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
         'lock' => '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
         'unlock' => '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7-2.6M12 14v3"/>',
         'show' => '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
@@ -70,6 +71,7 @@ function uiIcon(string $name, string $class = 'action-icon'): string
         'upload' => '<path d="M12 15V3m-4 4 4-4 4 4M5 16v4h14v-4"/>',
         'assign' => '<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4m3 4h7m-3.5-3.5v7"/>',
         'start' => '<path d="M8 5v14l11-7z"/>',
+        'pause' => '<path d="M9 5v14m6-14v14"/>',
         'star' => '<path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/>',
         'logout' => '<path d="M10 4H5v16h5m4-13 5 5-5 5m5-5H9"/>',
     };
@@ -199,24 +201,24 @@ function profileView(array $actor, array $errors): void
     ?>
     <div class="profile-layout">
       <section class="panel profile-editor" aria-labelledby="profile-details">
-        <div class="profile-identity">
-          <?php accountAvatar($actor); ?>
-          <div>
-            <strong><?= h($actor['full_name']) ?></strong>
-            <span class="profile-role"><?= h(ROLES[$actor['role']]) ?></span>
-          </div>
-        </div>
-        <form method="post" enctype="multipart/form-data" class="avatar-form" aria-label="Đổi ảnh đại diện">
-          <?= csrfField() ?>
-          <input type="hidden" name="action" value="save_avatar">
-          <div class="form-field">
-            <label for="profile-avatar">Ảnh đại diện</label>
-            <input class="form-control" id="profile-avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-help"<?= isset($errors['avatar']) ? ' aria-invalid="true"' : '' ?> required>
-            <small id="avatar-help">JPG, PNG hoặc WebP, tối đa 5 MB.</small>
-            <?php fieldError($errors,'avatar'); ?>
-          </div>
-          <button class="btn btn-outline-secondary" type="submit"><?= uiIcon('upload') ?> Lưu ảnh</button>
-        </form>
+        <details class="profile-avatar-settings"<?= isset($errors['avatar']) ? ' open' : '' ?>>
+          <summary class="profile-identity">
+            <?php accountAvatar($actor); ?>
+            <span><strong><?= h($actor['full_name']) ?></strong><span class="profile-role"><?= h(ROLES[$actor['role']]) ?></span></span>
+            <span class="btn btn-outline-secondary profile-avatar-action"><?= uiIcon('edit') ?> Đổi ảnh</span>
+          </summary>
+          <form method="post" enctype="multipart/form-data" class="avatar-form" aria-label="Đổi ảnh đại diện">
+            <?= csrfField() ?>
+            <input type="hidden" name="action" value="save_avatar">
+            <div class="form-field">
+              <label for="profile-avatar">Ảnh đại diện</label>
+              <input class="form-control" id="profile-avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-help"<?= isset($errors['avatar']) ? ' aria-invalid="true"' : '' ?> required>
+              <small id="avatar-help">JPG, PNG hoặc WebP, tối đa 5 MB.</small>
+              <?php fieldError($errors,'avatar'); ?>
+            </div>
+            <button class="btn btn-outline-secondary" type="submit"><?= uiIcon('upload') ?> Lưu ảnh</button>
+          </form>
+        </details>
         <h2 id="profile-details">Thông tin cá nhân</h2>
         <form method="post" class="form-stack">
           <?= csrfField() ?>
@@ -286,7 +288,15 @@ function authView(string $page, array $view, array $errors): void
             authPasswordField('confirm','Xác nhận mật khẩu',$errors,'new-password');
         }
         ?>
-        <?php if ($page==='login'): ?><a class="auth-recovery" href="<?= h(url('forgot')) ?>">Quên mật khẩu?</a><?php endif; ?>
+        <?php if ($page==='login'): ?>
+          <div class="auth-options">
+            <label class="auth-remember">
+              <input type="checkbox" name="remember" value="1"<?= posted('remember')==='1' ? ' checked' : '' ?>>
+              <span>Giữ đăng nhập 7 ngày</span>
+            </label>
+            <a class="auth-recovery" href="<?= h(url('forgot')) ?>">Quên mật khẩu?</a>
+          </div>
+        <?php endif; ?>
         <?php if ($page!=='login'): ?><button class="btn btn-primary auth-submit" type="submit"><?= h($button[$page]) ?></button><?php endif; ?>
       </form>
       <?php if ($page==='login'): ?>
@@ -298,9 +308,9 @@ function authView(string $page, array $view, array $errors): void
               <?= csrfField() ?>
               <input type="hidden" name="action" value="google">
               <input type="hidden" name="credential">
+              <input type="hidden" name="remember" value="0">
               <div class="google-button"></div>
-              <p class="muted google-unavailable" role="status" hidden>Google Sign-In chưa tải được. Bạn vẫn có thể đăng nhập bằng mật khẩu.</p>
-              <noscript><p class="muted">Cần bật JavaScript để đăng nhập bằng Google.</p></noscript>
+              <p class="google-status" role="status">Nếu nút Google chưa hiển thị, hãy tải lại trang hoặc dùng mật khẩu.</p>
             </form>
             <?php fieldError($errors,'google'); ?>
           </div>

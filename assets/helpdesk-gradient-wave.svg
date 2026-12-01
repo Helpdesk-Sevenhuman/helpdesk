@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000">
+  <defs>
+    <radialGradient id="copper" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(488 648) rotate(-38) scale(530 278)">
+      <stop stop-color="#cf7557"/>
+      <stop offset=".32" stop-color="#a24b38"/>
+      <stop offset=".68" stop-color="#713425" stop-opacity=".66"/>
+      <stop offset="1" stop-color="#713425" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="peach" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(880 392) rotate(-31) scale(498 249)">
+      <stop stop-color="#f4b08d"/>
+      <stop offset=".28" stop-color="#d18466" stop-opacity=".86"/>
+      <stop offset=".67" stop-color="#87402d" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#87402d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="reflection" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(792 580) rotate(-36) scale(425 240)">
+      <stop stop-color="#c28b71" stop-opacity=".7"/>
+      <stop offset=".38" stop-color="#a15b47" stop-opacity=".57"/>
+      <stop offset="1" stop-color="#713926" stop-opacity="0"/>
+    </radialGradient>
+    <path id="back" d="M-80 920C251 942 367 797 591 595C828 381 1003 204 1680 151V-80H-80Z"/>
+    <path id="front" d="M-80 920C251 942 367 797 591 595C828 381 1003 204 1680 151V1080H-80Z"/>
+  </defs>
+  <use href="#back" fill="url(#copper)"/>
+  <use href="#back" fill="url(#peach)"/>
+  <use href="#front" fill="url(#reflection)"/>
+</svg>

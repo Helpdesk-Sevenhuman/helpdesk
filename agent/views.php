@@ -38,7 +38,7 @@ function dashboardView(array $actor): void
         <a href="<?= h(url($actor['role']==='agent' ? 'queue' : 'all')) ?>">Xem danh sách <span class="glass-arrow" aria-hidden="true"></span></a>
       </div>
       <?php if ($recent): ?>
-        <div class="table-wrap"><table class="data-table">
+        <div class="table-wrap" role="region" aria-label="Yêu cầu cập nhật gần đây" tabindex="0"><table class="data-table">
           <thead><tr><th scope="col">Mã yêu cầu</th><th scope="col">Tiêu đề</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th></tr></thead>
           <tbody><?php foreach ($recent as $record): ?><tr>
             <td><a class="ticket-code" href="<?= h(url('ticket',['id'=>$record['id']])) ?>"><?= h($record['code']) ?></a></td>
@@ -68,7 +68,7 @@ function reportView(): void
 {
     heading('Hiệu suất nhân viên','Theo dõi khối lượng, thời gian giải quyết, SLA và điểm hài lòng.',url('csv'),'Xuất CSV','download');
     ?>
-    <section class="panel"><div class="table-wrap"><table class="data-table">
+    <section class="panel"><div class="table-wrap" role="region" aria-label="Bảng hiệu suất nhân viên" tabindex="0"><table class="data-table">
       <thead><tr><th>Nhân viên</th><th>Được giao</th><th>Đã giải quyết</th><th>Giờ xử lý trung bình</th><th>Đạt SLA</th><th>Điểm hài lòng</th></tr></thead>
       <tbody><?php foreach (report() as $row): ?><tr>
         <td><?= h($row['full_name']) ?></td><td><?= h($row['assigned']) ?></td><td><?= h($row['resolved']) ?></td>

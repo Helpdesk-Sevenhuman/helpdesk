@@ -6,6 +6,7 @@ CREATE TABLE users (
     full_name VARCHAR(100) NOT NULL,
     email VARCHAR(150) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
+    google_subject VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE,
     role ENUM('customer','agent','lead','admin') NOT NULL DEFAULT 'customer',
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     reset_token VARCHAR(64) NULL,
@@ -18,6 +19,12 @@ CREATE TABLE categories (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
     is_active TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+CREATE TABLE dispatch_settings (
+    id TINYINT UNSIGNED PRIMARY KEY,
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    CHECK (id = 1)
 ) ENGINE=InnoDB;
 
 CREATE TABLE priorities (
@@ -40,12 +47,14 @@ CREATE TABLE tickets (
     status ENUM('new','in_progress','waiting','resolved','closed') NOT NULL DEFAULT 'new',
     sla_response_due DATETIME NOT NULL,
     sla_resolve_due DATETIME NOT NULL,
+    dispatch_due_at DATETIME NULL,
     first_response_at DATETIME NULL,
     resolved_at DATETIME NULL,
     closed_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX (status), INDEX (assignee_id), INDEX (customer_id), INDEX (created_at),
+    INDEX dispatch_waiting (status, assignee_id, dispatch_due_at),
     FOREIGN KEY (customer_id) REFERENCES users(id),
     FOREIGN KEY (assignee_id) REFERENCES users(id),
     FOREIGN KEY (category_id) REFERENCES categories(id),
@@ -117,6 +126,7 @@ CREATE TABLE ratings (
 ) ENGINE=InnoDB;
 
 INSERT INTO categories(name) VALUES ('Phần cứng'),('Phần mềm'),('Mạng'),('Tài khoản'),('Khác');
+INSERT INTO dispatch_settings (id,enabled) VALUES (1,1);
 INSERT INTO priorities(id,name,level,response_hours,resolve_hours) VALUES
     (1,'Khẩn cấp',1,1,4),(2,'Cao',2,4,24),(3,'Trung bình',3,8,72),(4,'Thấp',4,24,120);
 INSERT INTO users (full_name,email,password_hash,role) VALUES

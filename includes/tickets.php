@@ -4,6 +4,8 @@ declare(strict_types=1);
 const RESPONSE_OPEN = "t.first_response_at IS NULL AND t.status NOT IN ('resolved','closed')";
 const RESOLUTION_OPEN = "t.status NOT IN ('resolved','closed')";
 const OVERDUE = '((' . RESPONSE_OPEN . ' AND t.sla_response_due<NOW()) OR (' . RESOLUTION_OPEN . ' AND t.sla_resolve_due<NOW()))';
+const TEAM_DISPATCH_START = '07:00:00';
+const TEAM_DISPATCH_END = '21:00:00';
 
 function visibleTickets(array $actor): array
 {
@@ -45,6 +47,30 @@ function agents(): array
     return sql("SELECT u.id,u.full_name,COUNT(t.id) AS open_count FROM users u LEFT JOIN tickets t ON t.assignee_id=u.id AND t.status NOT IN ('resolved','closed') WHERE u.role='agent' AND u.is_active=1 GROUP BY u.id,u.full_name ORDER BY u.full_name,u.id")->fetchAll();
 }
 
+function teamDispatchEnabled(): bool
+{
+    return (bool)sql('SELECT enabled FROM dispatch_settings WHERE id=1')->fetchColumn();
+}
+
+function teamDispatchWithinHours(string $time): bool
+{
+    return $time>=TEAM_DISPATCH_START && $time<TEAM_DISPATCH_END;
+}
+
+function dispatchAgent(string $created): ?int
+{
+    if (!teamDispatchWithinHours(substr($created,11,8)) || !teamDispatchEnabled()) {
+        return null;
+    }
+    $eligible=sql("SELECT id FROM users WHERE role='agent' AND is_active=1 ORDER BY id FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
+    if (!$eligible) {
+        return null;
+    }
+    $placeholders=implode(',',array_fill(0,count($eligible),'?'));
+    return (int)sql("SELECT u.id FROM users u LEFT JOIN tickets t ON t.assignee_id=u.id AND " . RESOLUTION_OPEN . "
+        WHERE u.id IN ($placeholders) GROUP BY u.id ORDER BY COUNT(t.id),u.id LIMIT 1",$eligible)->fetchColumn();
+}
+
 function history(int $ticketId, ?int $actor, string $field, ?string $old, ?string $new): void
 {
     sql('INSERT INTO ticket_history (ticket_id,user_id,field,old_value,new_value) VALUES (?,?,?,?,?)',[$ticketId,$actor,$field,$old,$new]);
@@ -66,7 +92,7 @@ function leads(): array
 
 function priorityFor(int $id): array
 {
-    return sql('SELECT id,name,response_hours,resolve_hours FROM priorities WHERE id=?',[$id])->fetch() ?: [];
+    return sql('SELECT id,name,level,response_hours,resolve_hours FROM priorities WHERE id=?',[$id])->fetch() ?: [];
 }
 
 function deadlines(string $created, array $priority): array
@@ -107,7 +133,14 @@ function changeStatus(array $ticket, string $to, ?int $actor, string $note = '',
     if ($note !== '') {
         sql('INSERT INTO ticket_comments (ticket_id,user_id,body,is_internal) VALUES (?,?,?,0)',[$id,$actor,$note]);
     }
-    tell([$ticket['customer_id'],$ticket['assignee_id']],$id,$ticket['code'] . ' chuyển sang ' . STATUSES[$to] . '.',$initiator??$actor);
+    $message=$ticket['code'] . ' chuyển sang ' . STATUSES[$to] . '.';
+    $customerMessage=match ($to) {
+        'waiting'=>'Yêu cầu ' . $ticket['code'] . ' cần bạn bổ sung thông tin.',
+        'resolved'=>'Yêu cầu ' . $ticket['code'] . ' đã có giải pháp. Vui lòng kiểm tra kết quả.',
+        default=>$message,
+    };
+    tell([$ticket['assignee_id']],$id,$message,$initiator??$actor);
+    tell([$ticket['customer_id']],$id,$customerMessage,$initiator??$actor);
 }
 
 function uploadedFiles(): array
@@ -209,6 +242,7 @@ function createTicket(array $actor): never
     if ($description==='' || strlen($description)>65535) {
         $errors['description']='Nhập mô tả hợp lệ.';
     }
+    sql('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     $id=fileTransaction(function (array &$written) use ($actor,$title,$description,$category,$priorityId,$files,$errors) {
         $priority=priorityFor($priorityId);
         if (!$priority) {
@@ -220,13 +254,21 @@ function createTicket(array $actor): never
         validate($errors);
         $created=sql('SELECT NOW()')->fetchColumn();
         [$response,$resolve]=deadlines($created,$priority);
+        $assignee=dispatchAgent($created);
+        $dispatchDue=$assignee===null && (int)$priority['level']===1
+            ? (new DateTimeImmutable($created))->modify('+5 minutes')->format('Y-m-d H:i:s') : null;
         $uid=(int)$actor['id'];
-        sql('INSERT INTO tickets (code,customer_id,category_id,priority_id,title,description,created_at,sla_response_due,sla_resolve_due) VALUES (?,?,?,?,?,?,?,?,?)',
-            [bin2hex(random_bytes(6)),$uid,$category,$priorityId,$title,$description,$created,$response,$resolve]);
+        sql('INSERT INTO tickets (code,customer_id,assignee_id,category_id,priority_id,title,description,created_at,sla_response_due,sla_resolve_due,dispatch_due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+            [bin2hex(random_bytes(6)),$uid,$assignee,$category,$priorityId,$title,$description,$created,$response,$resolve,$dispatchDue]);
         $id=(int)db()->lastInsertId();
         $code=sprintf('HD-%06d',$id);
         sql('UPDATE tickets SET code=? WHERE id=?',[$code,$id]);
         history($id,$uid,'created',null,$code);
+        if ($assignee!==null) {
+            history($id,null,'assignee',null,(string)$assignee);
+            tell([$assignee],$id,'Bạn được tự động giao ' . $code . '.');
+            tell([$uid],$id,'Yêu cầu ' . $code . ' đã có người xử lý.');
+        }
         attach($files,$id,null,$uid,$written);
         tell(leads(),$id,'Yêu cầu mới ' . $code . '.',$uid);
         return $id;
@@ -311,6 +353,8 @@ function ticketPost(int $id, array $actor): never
                     }
                     history($id,$uid,'assignee',$t['assignee_id']===null ? null : (string)$t['assignee_id'],(string)$assignee);
                     tell([$assignee],$id,'Bạn được giao ' . $t['code'] . '.',$uid);
+                    tell([$t['customer_id']],$id,'Yêu cầu ' . $t['code'] . ($t['assignee_id']===null
+                        ? ' đã có người xử lý.' : ' đã được chuyển sang người xử lý mới.'),$uid);
                     return null;
                 case 'classify':
                     if ($t['status']==='closed' || !in_array($actor['role'],['lead','admin'],true)) {
@@ -319,14 +363,18 @@ function ticketPost(int $id, array $actor): never
                     $category=number(posted('category_id'));
                     $priority=priorityFor(number(posted('priority_id')));
                     validate($priority ? [] : ['priority_id'=>'Chọn một mức ưu tiên.']);
-                    validate((int)$t['category_id']===$category || isset(catalog()[$category]) ? [] : ['category_id'=>'Chọn danh mục đang hoạt động.']);
                     if ((int)$t['category_id']!==$category) {
+                        validate(sql('SELECT id FROM categories WHERE id=? AND is_active=1 FOR UPDATE',[$category])->fetchColumn()
+                            ? [] : ['category_id'=>'Chọn danh mục đang hoạt động.']);
                         sql('UPDATE tickets SET category_id=? WHERE id=?',[$category,$id]);
                         history($id,$uid,'category',(string)$t['category_id'],(string)$category);
                     }
                     if ((int)$t['priority_id']!==(int)$priority['id']) {
                         [$response,$resolve]=deadlines($t['created_at'],$priority);
-                        sql('UPDATE tickets SET priority_id=?,sla_response_due=?,sla_resolve_due=? WHERE id=?',[(int)$priority['id'],$response,$resolve,$id]);
+                        $waitForDispatch=(int)$priority['level']===1 && $t['assignee_id']===null && $t['status']==='new';
+                        sql('UPDATE tickets SET priority_id=?,sla_response_due=?,sla_resolve_due=?,
+                            dispatch_due_at=IF(?,DATE_ADD(NOW(),INTERVAL 5 MINUTE),NULL) WHERE id=?',
+                            [(int)$priority['id'],$response,$resolve,(int)$waitForDispatch,$id]);
                         history($id,$uid,'priority',(string)$t['priority_id'],(string)$priority['id']);
                     }
                     return null;

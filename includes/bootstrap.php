@@ -3,12 +3,19 @@ declare(strict_types=1);
 
 const STATUSES = ['new'=>'Mới','in_progress'=>'Đang xử lý','waiting'=>'Chờ phản hồi','resolved'=>'Đã giải quyết','closed'=>'Đã đóng'];
 const ROLES = ['customer'=>'Khách hàng','agent'=>'Nhân viên hỗ trợ','lead'=>'Trưởng nhóm','admin'=>'Quản trị viên'];
+const REMEMBER_LOGIN_SECONDS = 7 * 24 * 60 * 60;
 
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 ini_set('display_errors', '0');
 ini_set('session.use_strict_mode', '1');
 $config = require dirname(__DIR__) . '/config/config.php';
-session_set_cookie_params(['httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
+$sessionDirectory = dirname(__DIR__) . '/var/sessions/' . hash('sha256', $config['dsn']);
+if (is_dir($sessionDirectory) || @mkdir($sessionDirectory,0700,true) || is_dir($sessionDirectory)) {
+    ini_set('session.save_path', $sessionDirectory);
+    ini_set('session.gc_maxlifetime', (string)REMEMBER_LOGIN_SECONDS);
+}
+session_name('HelpdeskSession');
+session_set_cookie_params(['path'=>basePath() ?: '/','httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
 session_start();
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
@@ -98,6 +105,12 @@ function basePath(): string
     return rtrim($config['base_path'] ?? str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/index.php')), '/');
 }
 
+function assetUrl(string $file): string
+{
+    $modified = filemtime(dirname(__DIR__) . '/assets/' . $file);
+    return basePath() . '/assets/' . $file . '?v=' . $modified;
+}
+
 function url(string $page, array $args = []): string
 {
     return basePath() . '/index.php?' . http_build_query(['page'=>$page] + $args);
@@ -157,17 +170,43 @@ function user(): ?array
         return $account;
     }
     $loaded = true;
-    if (!isset($_SESSION['uid'], $_SESSION['seen']) || time() - $_SESSION['seen'] >= 1800) {
-        unset($_SESSION['uid'], $_SESSION['seen']);
+    if (!isset($_SESSION['uid'], $_SESSION['seen'])) {
         return null;
     }
-    $account = sql('SELECT id,role,full_name,email FROM users WHERE id=? AND is_active=1', [(int)$_SESSION['uid']])->fetch() ?: null;
+    $rememberUntil = $_SESSION['remember_until'] ?? null;
+    $now = time();
+    if ($now >= ($rememberUntil ?? ($_SESSION['seen'] + 1800))) {
+        forgetSignedInUser();
+        return null;
+    }
+    $account = sql('SELECT id,role,full_name,email,password_hash FROM users WHERE id=? AND is_active=1', [(int)$_SESSION['uid']])->fetch() ?: null;
+    if ($account && $rememberUntil !== null
+        && !hash_equals($_SESSION['remember_password'], hash('sha256', $account['password_hash']))) {
+        $account = null;
+    }
     if ($account) {
-        $_SESSION['seen'] = time();
+        unset($account['password_hash']);
+        $_SESSION['seen'] = $now;
     } else {
-        unset($_SESSION['uid'], $_SESSION['seen']);
+        forgetSignedInUser();
     }
     return $account;
+}
+
+function forgetSignedInUser(): void
+{
+    if (isset($_SESSION['remember_until'])) {
+        session_regenerate_id(true);
+        writeSessionCookie(session_id(), 0);
+    }
+    unset($_SESSION['uid'], $_SESSION['seen'], $_SESSION['remember_until'], $_SESSION['remember_password']);
+}
+
+function writeSessionCookie(string $id, int $expires): void
+{
+    $options = session_get_cookie_params();
+    unset($options['lifetime']);
+    setcookie(session_name(), $id, ['expires'=>$expires] + $options);
 }
 
 function requireRole(string ...$roles): array

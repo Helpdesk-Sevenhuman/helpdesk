@@ -9,6 +9,14 @@ function adminPost(string $page, array $actor): never
         if ($action==='active') {
             validate($id!==(int)$actor['id'] ? [] : ['account'=>'Bạn không thể khóa tài khoản của mình.']);
             sql('UPDATE users SET is_active=?,reset_token=NULL,reset_expires=NULL WHERE id=?',[(int)(posted('active')==='1'),$id]);
+        } elseif ($action==='team_dispatch') {
+            $enabled=posted('enabled');
+            if (!in_array($enabled,['0','1'],true)) {
+                fail(400,'Trạng thái phân công tự động không hợp lệ.');
+            }
+            sql('UPDATE dispatch_settings SET enabled=? WHERE id=1',[(int)$enabled]);
+            flash($enabled==='1' ? 'Đã bật phân công tự động cho cả nhóm.' : 'Đã tạm dừng phân công tự động.');
+            go('users');
         } elseif ($action==='save') {
             [$name,$email,$password]=accountFields(!$id);
             $role=posted('role');
@@ -24,6 +32,19 @@ function adminPost(string $page, array $actor): never
     } elseif ($page==='categories') {
         if ($action==='active') {
             sql('UPDATE categories SET is_active=? WHERE id=?',[(int)(posted('active')==='1'),$id]);
+        } elseif ($action==='delete') {
+            atomic(function () use ($id): void {
+                if (!sql('SELECT id FROM categories WHERE id=? FOR UPDATE',[$id])->fetchColumn()) {
+                    fail(404,'Không tìm thấy danh mục.');
+                }
+                $used=sql("SELECT EXISTS(SELECT 1 FROM tickets WHERE category_id=?)
+                    OR EXISTS(SELECT 1 FROM ticket_history WHERE field='category' AND (old_value=? OR new_value=?))",
+                    [$id,(string)$id,(string)$id])->fetchColumn();
+                validate(!$used ? [] : ['category_delete'=>'Danh mục có trong ticket hoặc lịch sử. Hãy dùng Ẩn để ngừng sử dụng.']);
+                sql('DELETE FROM categories WHERE id=?',[$id]);
+            });
+            flash('Đã xóa danh mục.');
+            go($page);
         } elseif ($action==='save') {
             $name=posted('name');
             validate($name!=='' && mb_strlen($name)<=100 ? [] : ['name'=>'Nhập tên từ 1 đến 100 ký tự.']);

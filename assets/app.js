@@ -6,22 +6,39 @@ const chartGrid = glassStyle.getPropertyValue('--line').trim();
 const googleForm = document.querySelector('[data-google-signin]');
 if (googleForm) {
   const host = googleForm.querySelector('.google-button');
-  const unavailable = googleForm.querySelector('.google-unavailable');
+  const status = googleForm.querySelector('.google-status');
+  const remember = document.querySelector('#password-login [name="remember"]');
   const sdk = document.createElement('script');
-  sdk.src = 'https://accounts.google.com/gsi/client?hl=vi';
-  sdk.addEventListener('error', () => { unavailable.hidden = false; });
+  let deadline;
+  const showUnavailable = () => {
+    host.hidden = true;
+    status.hidden = false;
+    status.textContent = 'Chưa tải được Google. Hãy tải lại trang hoặc dùng mật khẩu.';
+  };
+  const sdkTimeout = window.setTimeout(showUnavailable, 8000);
+  sdk.src = 'https://accounts.google.com/gsi/client';
+  sdk.addEventListener('error', () => {
+    window.clearTimeout(sdkTimeout);
+    showUnavailable();
+  });
   sdk.addEventListener('load', () => {
+    window.clearTimeout(sdkTimeout);
     const identity = window.google?.accounts?.id;
     if (!identity) {
-      unavailable.hidden = false;
+      showUnavailable();
       return;
     }
     identity.initialize({
       client_id: googleForm.dataset.clientId,
       nonce: googleForm.dataset.nonce,
       callback: ({ credential }) => {
+        if (!credential) {
+          showUnavailable();
+          return;
+        }
         googleForm.elements.credential.value = credential;
-        googleForm.submit();
+        googleForm.elements.remember.value = remember?.checked ? '1' : '0';
+        googleForm.requestSubmit();
       }
     });
     let width = 0;
@@ -29,9 +46,23 @@ if (googleForm) {
       const available = Math.min(400, Math.floor(googleForm.clientWidth));
       if (available === 0 || width === available) return;
       width = available;
+      window.clearTimeout(deadline);
+      host.hidden = false;
       host.replaceChildren();
-      identity.renderButton(host, { theme: 'outline', size: 'large', shape: 'rectangular', text: 'signin_with', locale: 'vi', width: String(width) });
+      deadline = window.setTimeout(showUnavailable, 8000);
+      try {
+        identity.renderButton(host, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', logo_alignment: 'left', locale: 'vi', width });
+      } catch {
+        window.clearTimeout(deadline);
+        showUnavailable();
+      }
     };
+    host.addEventListener('load', event => {
+      if (event.target.tagName !== 'IFRAME') return;
+      window.clearTimeout(deadline);
+      host.hidden = false;
+      status.hidden = true;
+    }, true);
     render();
     new ResizeObserver(render).observe(googleForm);
   });
@@ -61,6 +92,43 @@ if (sidebarToggle) {
       localStorage.setItem(storageKey, String(compact));
     } catch {}
   });
+}
+
+const mobileMenuToggle = document.querySelector('.mobile-menu-toggle');
+const mobileSidebar = document.getElementById('mobile-sidebar');
+if (mobileMenuToggle && typeof mobileSidebar?.showModal === 'function') {
+  const desktopSidebar = document.querySelector('.glass-sidebar');
+  const navigation = document.getElementById('glass-sidebar-nav');
+  const mobileLinks = mobileSidebar.querySelector('.mobile-sidebar-links');
+  const narrowScreen = window.matchMedia('(max-width: 860px)');
+  const placeNavigation = () => {
+    if (narrowScreen.matches) {
+      mobileLinks.append(navigation);
+      return;
+    }
+    const wasOpen = mobileSidebar.open;
+    if (wasOpen) mobileSidebar.close();
+    desktopSidebar.append(navigation);
+    if (wasOpen) (navigation.querySelector('[aria-current="page"]') ?? navigation.querySelector('a'))?.focus();
+  };
+
+  mobileMenuToggle.addEventListener('click', () => {
+    if (!narrowScreen.matches || mobileSidebar.open) return;
+    mobileSidebar.showModal();
+    mobileMenuToggle.setAttribute('aria-expanded', 'true');
+  });
+  mobileSidebar.addEventListener('close', () => {
+    if (!mobileSidebar.open) mobileMenuToggle.setAttribute('aria-expanded', 'false');
+  });
+  mobileSidebar.addEventListener('click', event => {
+    if (event.target !== mobileSidebar) return;
+    const { left, right, top, bottom } = mobileSidebar.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) mobileSidebar.close();
+  });
+  narrowScreen.addEventListener('change', placeNavigation);
+  placeNavigation();
+  mobileMenuToggle.hidden = false;
+  document.body.classList.add('mobile-navigation-ready');
 }
 
 for (const canvas of document.querySelectorAll('canvas[data-chart]')) {

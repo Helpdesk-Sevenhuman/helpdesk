@@ -10,6 +10,7 @@ $defaults = [
     'demo' => true,
     'google_client_id' => getenv('HELPDESK_GOOGLE_CLIENT_ID') ?: '',
     'google_allowed_emails' => explode(',', getenv('HELPDESK_GOOGLE_ALLOWED_EMAILS') ?: ''),
+    'google_gmail_signup' => getenv('HELPDESK_GOOGLE_GMAIL_SIGNUP') === '1',
     'smtp' => null,
     'uploads' => getenv('HELPDESK_UPLOADS') ?: dirname(__DIR__) . '/uploads',
     'log' => dirname(__DIR__) . '/var/helpdesk.log',

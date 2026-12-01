@@ -60,6 +60,14 @@ Tài khoản **Khách demo** có quyền Khách hàng và xuất hiện sau khi 
 
 Để xem chức năng quản trị, đăng nhập bằng `admin@helpdesk.test` rồi chọn **Quản trị**. Từ đây có thể quản lý người dùng, danh mục và thời hạn SLA.
 
+## Phân công tự động
+
+1. Với cơ sở dữ liệu cũ, chọn database Helpdesk hiện tại trong phpMyAdmin. Nếu chưa cài tính năng phân công, nhập `database/upgrade-auto-assignment.sql` một lần để bổ sung dữ liệu cảnh báo. Sau đó nhập `database/upgrade-team-dispatch.sql` để thêm lịch phân công chung. Bản cài mới đã có cấu trúc trong `database/database.sql`.
+2. Trong XAMPP, thêm `event_scheduler=ON` vào mục `[mysqld]` của `my.ini` và khởi động lại MySQL. Với MySQL đang chạy, người có quyền quản trị cũng có thể bật ngay bằng `SET GLOBAL event_scheduler = ON`. Nhập `database/enable-dispatch-alerts.sql` vào database Helpdesk để cài cảnh báo.
+3. Lịch chung mặc định bật hằng ngày từ **07:00 đến trước 21:00** giờ Việt Nam. Admin có thể bật hoặc tạm dừng cho cả nhóm trong **Quản trị → Người dùng → Phân công tự động**.
+
+Trong giờ phân công, ticket mới ở mọi danh mục được giao cho nhân viên hỗ trợ đang hoạt động có ít ticket đang mở nhất. Ngoài giờ, khi lịch tạm dừng hoặc khi không có nhân viên hoạt động, ticket vào **Hàng đợi → Chưa giao** để nhân viên tự nhận. Trưởng nhóm hoặc Admin vẫn có thể đổi người xử lý. Ticket khẩn mới chờ đủ 5 phút sẽ tạo một thông báo cho mỗi Trưởng nhóm đang hoạt động ở lượt kiểm tra kế tiếp. MySQL kiểm tra mỗi 30 giây, kể cả lúc chưa ai mở Helpdesk.
+
 ## Cổng kết nối và xử lý lỗi
 
 ### Đổi cổng web hoặc cổng cơ sở dữ liệu
@@ -114,19 +122,22 @@ Nếu đã có `config/local.php`, ghép phần `smtp` vào mảng cấu hình h
 
 ## Đăng nhập bằng Google
 
-1. Mở [Google Auth Platform](https://console.cloud.google.com/auth/clients), chọn dự án và cấu hình **Branding** và **Audience**. Nếu ứng dụng dùng đối tượng bên ngoài và đang ở chế độ **Testing**, thêm các tài khoản thử tại **Audience → Test users** nếu Google yêu cầu.
+1. Mở [Google Auth Platform](https://console.cloud.google.com/auth/clients), chọn dự án và cấu hình **Branding** và **Audience**. Theo Google, đăng nhập chỉ dùng thông tin OpenID, email và hồ sơ thuộc ngoại lệ danh sách Test users trong chế độ Testing.
 2. Vào **Clients → Create client** và chọn **Web application**. Trong **Authorized JavaScript origins**, thêm `http://localhost` và `http://localhost:3000`. Origin chỉ gồm giao thức, máy chủ và cổng. Luồng bật cửa sổ đăng nhập này chỉ cần **Client ID**.
 3. Thêm các mục sau vào mảng trả về của `config/local.php`, cùng các thiết lập cơ sở dữ liệu đang dùng.
 
    ```php
    'google_client_id' => 'YOUR_CLIENT_ID.apps.googleusercontent.com',
    'google_allowed_emails' => ['tenban@gmail.com', 'thanhvien@congty.example'],
+   'google_gmail_signup' => true,
    ```
 
-4. Tạo hoặc kiểm tra tài khoản Helpdesk tương ứng. Email trong Helpdesk phải khớp với email Gmail hoặc Google Workspace được cho phép, và tài khoản Helpdesk phải đang hoạt động. Quyền được lấy từ tài khoản Helpdesk hiện có.
+4. Nếu đang dùng cơ sở dữ liệu tạo bằng bản cũ, chọn cơ sở dữ liệu Helpdesk hiện tại trong phpMyAdmin rồi nhập `database/upgrade-google-signup.sql` một lần trước khi bật `google_gmail_signup`. Cài mới bằng `database/database.sql` đã có sẵn cột này.
+   - Khi bật `google_gmail_signup`, Gmail đã xác minh chưa có trong Helpdesk sẽ tạo tài khoản **Khách hàng** và dùng Google cho các lần đăng nhập sau.
+   - `google_allowed_emails` cấp đăng nhập Google cho tài khoản Helpdesk đã tồn tại và đang hoạt động được cấu hình rõ ràng. Các tài khoản có sẵn ngoài danh sách này tiếp tục dùng mật khẩu Helpdesk.
 5. Mở [trang đăng nhập trên localhost](http://localhost:3000/helpdesk/index.php?page=login) bằng Chrome hoặc trình duyệt thông thường. Chọn **Đăng nhập bằng Google** rồi chọn đúng tài khoản.
 
-Nút xuất hiện khi Client ID và danh sách email đã được cấu hình. Trong `php.ini` của Apache, bật `extension=openssl` và `allow_url_fopen` để PHP tải chứng chỉ ký từ `www.googleapis.com` qua HTTPS. Nếu PHP báo lỗi xác minh chứng chỉ TLS, kiểm tra `openssl.cafile` trỏ đến CA bundle của XAMPP. Khởi động lại Apache sau khi đổi `php.ini`. Xem thêm [hướng dẫn cấu hình Google Identity Services](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+Nút xuất hiện khi đã cấu hình Client ID cùng với tùy chọn đăng ký Gmail hoặc danh sách email. Trong `php.ini` của Apache, bật `extension=openssl` và `allow_url_fopen` để PHP tải chứng chỉ ký từ `www.googleapis.com` qua HTTPS. Nếu PHP báo lỗi xác minh chứng chỉ TLS, kiểm tra `openssl.cafile` trỏ đến CA bundle của XAMPP. Khởi động lại Apache sau khi đổi `php.ini`. Xem thêm [hướng dẫn cấu hình Google Identity Services](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
 
 ## Cập nhật mã nguồn
 
